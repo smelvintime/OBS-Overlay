@@ -48,6 +48,7 @@ namespace NowPlaying {
       Equal(Field(league, "record"), "W W", "ranked record");
       Equal(Field(league, "newestGameId"), 105, "newest ranked");
       Equal(Field(league, "eogAramIsRanked"), false, "ARAM end screen");
+      Equal(Field(league, "eogFlexIsRanked"), false, "flex end screen");
       Equal(Field(league, "absLp"), 2245, "absolute LP");
       foreach (string key in new[] { "rankTags", "hiddenSeats", "laneLayout", "walkStops", "dayVerdicts" })
         Equal(Field(league, key), Field(league, key + "Expected"), key);
@@ -141,6 +142,10 @@ namespace NowPlaying {
       Equal(w[2] + l[2], 2, "non-ranked-only account tally");
       Equal(LeagueStats.Status, "live", "non-ranked history is valid");
       Equal(reads, 1, "short non-ranked page stops");
+      ResetHistory();
+      LeagueStats.RefreshHistory(delegate(int page) { return Page(240, 3, "440"); }, now);
+      LeagueStats.TodayParts(out w, out l);
+      Equal(w[0] + l[0] + w[1] + l[1] + w[2] + l[2] + w[3] + l[3], 0, "flex never counts");
       ResetHistory();
       LeagueStats.RefreshHistory(delegate(int page) { return "{\"games\":{\"games\":[]}}"; }, now);
       Equal(LeagueStats.Status, "live", "empty account is valid");

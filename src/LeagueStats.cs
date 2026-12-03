@@ -551,11 +551,10 @@ namespace NowPlaying {
         object root = TwitchEvents.NavPublic(json);
         gameId = LNav(root, "gameId");
         if (gameId == 0) return false;
-        // RANKED_SOLO_5x5 and RANKED_FLEX_SR are queues 420 and 440 - exactly
-        // the two ModeBucket counts as ranked, named instead of numbered.
+        // RANKED_SOLO_5x5 is queue 420 - the one ModeBucket counts as ranked,
+        // named instead of numbered. Flex is not the grind and never counts.
         string q = TwitchEvents.SNavPublic(root, "queueType").Trim().ToUpperInvariant();
-        ranked = q.StartsWith("RANKED_SOLO", StringComparison.Ordinal)
-              || q.StartsWith("RANKED_FLEX", StringComparison.Ordinal);
+        ranked = q.StartsWith("RANKED_SOLO", StringComparison.Ordinal);
 
         object stats = TwitchEvents.Nav(root, "localPlayer", "stats");
         if (stats == null) return false;
@@ -1059,7 +1058,8 @@ namespace NowPlaying {
       string type = TwitchEvents.SNavPublic(game, "gameType").Trim().ToUpperInvariant();
       if (mode == "PRACTICETOOL" || mode == "TUTORIAL" || type == "TUTORIAL_GAME") return "";
       long q = LNav(game, "queueId");
-      if (q == 420 || q == 440) return "ranked";
+      if (q == 440) return "";                       // flex: solo/duo is the only ranked that counts
+      if (q == 420) return "ranked";
       if (q == 400 || q == 430 || q == 490) return "normals";
       if (q == 450) return "aram";
       return "other";                               // arena, URF, customs, events
@@ -1533,6 +1533,7 @@ namespace NowPlaying {
            + ",\"eogRanked\":" + (eRanked1 ? "true" : "false")
            + ",\"eogAramIsRanked\":" + (eRanked2 ? "true" : "false")
            + ",\"eogNoWinKeyWon\":" + (eWin3 ? "true" : "false")
+           + ",\"eogFlexIsRanked\":" + (eRanked3 ? "true" : "false")
            + ",\"todayOk\":" + (tok ? "true" : "false")
            + ",\"today\":" + todayJson
            // The hold that keeps a just-finished game in today's tally while
