@@ -175,6 +175,23 @@ namespace NowPlaying {
       Set(typeof(LeagueStats), "_record", "fresh end-screen result");
       LeagueStats.RefreshHistory(read, now.AddSeconds(20));
       Equal(Get(typeof(LeagueStats), "_record"), "fresh end-screen result", "history does not undo end-screen result");
+      // Under five solo/duo games within reach - the normal case since flex
+      // stopped counting - must still publish what there is.
+      string mixed = Page(240, 3, "420");
+      mixed = mixed.Substring(0, mixed.Length - 3) + "," + Page(237, 17, "450").Substring("{\"games\":{\"games\":[".Length);
+      ResetHistory(); reads = 0;
+      LeagueStats.RefreshHistory(delegate(int page) { reads++; return mixed; }, now);
+      Equal(Get(typeof(LeagueStats), "_record"), "W W W", "short solo/duo record published when deeper pages repeat");
+      Equal(reads, 2, "a repeated page ends the walk");
+      ResetHistory();
+      Set(typeof(LeagueStats), "_record", "W");      // the end-of-game screen's one letter
+      LeagueStats.RefreshHistory(delegate(int page) { return page == 0 ? mixed : null; }, now);
+      Equal(Get(typeof(LeagueStats), "_record"), "W W W", "short record replaces the end-screen stub after a failed deep read");
+      Set(typeof(LeagueStats), "_record", "W L W L W");
+      Set(typeof(LeagueStats), "_historyNewestAny", 0L);
+      LeagueStats.RefreshHistory(delegate(int page) { return page == 0 ? mixed : null; }, now);
+      Equal(Get(typeof(LeagueStats), "_record"), "W L W L W", "a failed deep read never trims a longer record");
+
       ResetHistory(); reads = 0;
       Func<int, string> capped = delegate(int page) { reads++; return Page(1000 - page * 20, 20, "450"); };
       LeagueStats.RefreshHistory(capped, now);

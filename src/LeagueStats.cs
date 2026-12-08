@@ -1250,7 +1250,15 @@ namespace NowPlaying {
                && (!complete || RankedIn(pages) < RecordLength); p++) {
             string more = read(p);
             if (more == null || TwitchEvents.NavPublic(more, "games", "games") as object[] == null) break;
+            int before = MergeGames(pages).Count;
             pages.Add(more);
+            // A deeper page that brings no game we have not already seen is
+            // the end of what the client will hand over - it can answer a
+            // begIndex past its own limit with the same recent games again.
+            // Without this the walk spent all ten pages re-reading one page
+            // and, never reaching five solo/duo games, never published the
+            // record at all.
+            if (MergeGames(pages).Count == before) { complete = true; exhausted = true; break; }
             complete = complete || !MayHoldMoreOfToday(more, since);
             exhausted = !PageIsFull(more);
           }
@@ -1270,7 +1278,16 @@ namespace NowPlaying {
         lock (_resultLock) {
           EnsureDayLoaded();
           announce = hasRanked && _newestGameId != 0 && rankedId > _newestGameId;
-          if (hasRanked && rankedId >= _newestGameId && recordComplete) {
+          // A short record (fewer than five solo/duo games within reach, or a
+          // deeper page that failed) is still the truth about the games it
+          // covers. Holding out for five left the line at whatever the
+          // end-of-game screen last pushed - "past 1 ranked: W" on a day the
+          // overlay rightly counted three - once flex stopped filling the gap.
+          // Only a full walk may shorten what is already there, so one failed
+          // page cannot trim a good five back down to two.
+          int haveLen = _record.Length == 0 ? 0 : _record.Split(' ').Length;
+          int newLen = record.Length == 0 ? 0 : record.Split(' ').Length;
+          if (hasRanked && rankedId >= _newestGameId && (recordComplete || newLen >= haveLen)) {
             _record = record; _lastLine = last; _newestGameId = rankedId; _newestAt = at;
           }
           if (_pendingTodayId != 0) {
