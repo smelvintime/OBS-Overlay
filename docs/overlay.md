@@ -246,6 +246,13 @@ Whichever source is *actively playing* wins, so a paused iTunes never steals the
 from a playing Spotify (or the reverse). Between two idle sources it prefers a real music
 app over a browser tab, so a paused YouTube tab won't hijack it.
 
+Game launchers are never treated as music. The Riot Client (and League of Legends /
+VALORANT) registers its own media session for the login-screen video, so it is skipped
+entirely and the overlay only ever shows the actual song. The same goes for any other
+app whose "track" is just its own name (a launcher announcing itself). Browsers are never
+filtered by title, so YouTube and other video sites always show the video's real title,
+even one called "VALORANT". Pin a launcher as the source if you really want it shown.
+
 **iTunes is only queried while iTunes is already running.** This is deliberate: creating the
 iTunes automation object *launches* iTunes, and having the overlay pop iTunes open mid-stream
 would be awful. Close iTunes and the overlay simply ignores it.

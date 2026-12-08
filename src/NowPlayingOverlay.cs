@@ -926,6 +926,63 @@ namespace NowPlaying {
       return false;
     }
 
+    // Apps that publish a Windows media session without ever playing a song.
+    // The Riot Client is the big one: its login screen and launcher play
+    // video with sound, register a session titled "Riot Client", and that
+    // session reads as "Playing" whenever the music is paused - so it won the
+    // pick and the ticker scrolled "Riot Client - Riot Client - Riot Client".
+    // Each new client window can add another session, hence several at once.
+    static readonly string[] NonMusicApps =
+      { "riot", "leagueclient", "league of legends", "valorant" };
+    // Titles only ever matched whole. Firefox registers under a hash of its
+    // install folder rather than a name, so it cannot always be recognised as
+    // a browser; a whole-title match keeps its videos safe while still
+    // catching a Riot window that turns up under a nameless id.
+    static readonly string[] NonMusicTitles = { "riot client" };
+
+    // Browsers carry YouTube, SoundCloud, Twitch VODs and the rest: whatever a
+    // tab is playing is the thing to show, under the video's own title, so a
+    // browser session is never judged by its title - a video called
+    // "VALORANT" or "Riot Client update explained" must still come through.
+    static readonly string[] BrowserApps =
+      { "chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "thebrowsercompany" };
+
+    static bool IsBrowser(string aumid) {
+      string a = (aumid ?? "").ToLowerInvariant();
+      foreach (var b in BrowserApps) if (a.Contains(b)) return true;
+      return false;
+    }
+
+    // Letters and digits only, lowercased: "Riot Client" and "RiotClientUx.exe"
+    // compare on the same footing.
+    static string Squash(string s) {
+      var sb = new StringBuilder();
+      foreach (char c in (s ?? "").ToLowerInvariant()) if (char.IsLetterOrDigit(c)) sb.Append(c);
+      return sb.ToString();
+    }
+
+    // True for a session that is an app talking, not a song playing.
+    static bool IsNonMusic(string aumid, string title) {
+      string a = (aumid ?? "").ToLowerInvariant();
+      foreach (var h in NonMusicApps) if (a.Contains(h)) return true;
+      if (IsBrowser(aumid)) return false;
+      string t = (title ?? "").Trim().ToLowerInvariant();
+      if (t.Length == 0) return false;
+      foreach (var h in NonMusicTitles) if (t == h) return true;
+      // Any other app whose "track" is just its own name - a launcher or game
+      // announcing itself rather than a song. "Riot Client" from
+      // "RiotClientUx.exe", "Discord" from "com.squirrel.Discord.Discord".
+      string st = Squash(t);
+      return st.Length >= 4 && Squash(aumid).Contains(st);
+    }
+
+    static string SessionTitle(GlobalSystemMediaTransportControlsSession s) {
+      try {
+        var p = Await(s.TryGetMediaPropertiesAsync());
+        return p == null ? "" : (p.Title ?? "");
+      } catch { return ""; }
+    }
+
     static bool IsMusicApp(string aumid) {
       if (string.IsNullOrEmpty(aumid)) return false;
       var l = aumid.ToLowerInvariant();
@@ -967,10 +1024,16 @@ namespace NowPlaying {
       string p = pinned ? pin.ToLowerInvariant() : null;
 
       GlobalSystemMediaTransportControlsSession best = null; int bestScore = -1;
+      bool skipped = false;
       foreach (var s in sessions) {
         string aumid = s.SourceAppUserModelId ?? "";
         bool matches = pinned && PinHit(aumid, p);
         if (pinned && mode == "only" && !matches) continue;   // locked out entirely
+        // Launchers and game clients are never the song. A pin that names one
+        // on purpose still wins; nothing else lets it through.
+        if (!matches && !IsMusicApp(aumid) && IsNonMusic(aumid, SessionTitle(s))) {
+          skipped = true; continue;
+        }
 
         int score = 0;
         if (matches) score += 10;      // a pinned app outranks anything merely playing
@@ -985,6 +1048,9 @@ namespace NowPlaying {
       if (best != null) return best;
       // Under "only" a missing match must yield nothing, never a stray fallback.
       if (pinned && mode == "only") return null;
+      // Everything left was a launcher: Windows' own "current" session is very
+      // likely that same launcher, so falling back to it would undo the filter.
+      if (skipped) return null;
       return mgr.GetCurrentSession();
     }
 
@@ -995,7 +1061,7 @@ namespace NowPlaying {
     // excluding the very app the user is asking about.
     internal class SessionInfo {
       public string Aumid = "", Title = "", Artist = "", Status = "";
-      public bool Musicish, ExcludedByPin;
+      public bool Musicish, ExcludedByPin, NotMusic;
     }
 
     internal static List<SessionInfo> AllSessions() {
@@ -1019,6 +1085,8 @@ namespace NowPlaying {
           try { si.Status = s.GetPlaybackInfo().PlaybackStatus.ToString(); } catch { }
           si.Musicish = IsMusicApp(si.Aumid);
           si.ExcludedByPin = pinned && mode == "only" && !PinHit(si.Aumid, pin);
+          si.NotMusic = !(pinned && PinHit(si.Aumid, pin)) && !si.Musicish
+                        && IsNonMusic(si.Aumid, si.Title);
           list.Add(si);
         }
       } catch { }
