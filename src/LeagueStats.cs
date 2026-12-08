@@ -1274,7 +1274,7 @@ namespace NowPlaying {
         bool hasRanked = ParseHistoryPages(pages, out record, out last, out rankedId, out at);
         string today; int[] wins, losses;
         if (!ParseTodayPages(pages, since, out today, out wins, out losses)) return 0;
-        bool announce;
+        bool announce, published = false;
         lock (_resultLock) {
           EnsureDayLoaded();
           announce = hasRanked && _newestGameId != 0 && rankedId > _newestGameId;
@@ -1289,6 +1289,7 @@ namespace NowPlaying {
           int newLen = record.Length == 0 ? 0 : record.Split(' ').Length;
           if (hasRanked && rankedId >= _newestGameId && (recordComplete || newLen >= haveLen)) {
             _record = record; _lastLine = last; _newestGameId = rankedId; _newestAt = at;
+            published = true;
           }
           if (_pendingTodayId != 0) {
             if (newestAny >= _pendingTodayId || _pendingTodayDay != day) {
@@ -1306,7 +1307,10 @@ namespace NowPlaying {
         }
         _status = "live";
         _detail = complete && recordComplete ? "" : "History is incomplete; keeping the last complete totals";
-        if (announce && recordComplete) {
+        // Announce exactly when the new game was taken in. Publishing moves
+        // _newestGameId on, so a game published here but not announced would
+        // never be announced at all; one held back stays new for the next pass.
+        if (announce && published) {
           Interlocked.Increment(ref _resultSeq);
           TwitchChat.OnGameEnded(ChatLine());
         }

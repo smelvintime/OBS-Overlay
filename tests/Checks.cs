@@ -191,6 +191,14 @@ namespace NowPlaying {
       Set(typeof(LeagueStats), "_historyNewestAny", 0L);
       LeagueStats.RefreshHistory(delegate(int page) { return page == 0 ? mixed : null; }, now);
       Equal(Get(typeof(LeagueStats), "_record"), "W L W L W", "a failed deep read never trims a longer record");
+      // A game the end-of-game screen missed, found by a walk whose deeper page
+      // failed: once published it must be announced, or it never will be.
+      ResetHistory();
+      Set(typeof(LeagueStats), "_newestGameId", 200L);
+      long seq = LeagueStats.ResultSeq;
+      LeagueStats.RefreshHistory(delegate(int page) { return page == 0 ? mixed : null; }, now);
+      Equal(Get(typeof(LeagueStats), "_record"), "W W W", "missed game published from a short walk");
+      Equal(LeagueStats.ResultSeq - seq, 1L, "missed game announced from a short walk");
 
       ResetHistory(); reads = 0;
       Func<int, string> capped = delegate(int page) { reads++; return Page(1000 - page * 20, 20, "450"); };
