@@ -75,6 +75,14 @@ namespace NowPlaying {
       Equal(BotCommands.OwnerBit("smelvintime", "type W if"), "W", "type W if, lowercase, nothing after");
       Equal(BotCommands.OwnerBit("smelvintime", "type 1 in chat"), null, "no if, no reply");
       Equal(BotCommands.OwnerBit("someoneelse", "Type 1 if you agree"), null, "type 1 if from anyone else");
+      Type prog = typeof(Program);
+      Equal(Call(prog, "IsNonMusic", "Riot Client", "Riot Client"), true, "Riot Client session ignored");
+      Equal(Call(prog, "IsNonMusic", "RiotClientServices.exe", ""), true, "Riot app id ignored");
+      Equal(Call(prog, "IsNonMusic", "Chrome", "Riot Client"), true, "launcher title under a shell id ignored");
+      Equal(Call(prog, "IsNonMusic", "Spotify.exe", "Riot"), false, "a song called Riot still plays");
+      Equal(Call(prog, "IsNonMusic", "Spotify.exe", "Bohemian Rhapsody"), false, "ordinary song");
+      Equal(Call(prog, "IsNonMusic", "", ""), false, "empty session is not a launcher");
+      Equal(Call(prog, "IsNonMusic", "Chrome", "League of Legends - Worlds 2026 anthem"), false, "anthem upload still plays");
       string text = "quote\" slash\\ newline\n\r\t\u0001 \ud83c\udfb5";
       Equal(Json((string)Call(typeof(Program), "Q", text)), text, "JSON escaping");
       Equal(Call(typeof(Program), "Q", new object[] { null }), "\"\"", "null JSON convention");

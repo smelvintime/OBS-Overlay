@@ -926,6 +926,39 @@ namespace NowPlaying {
       return false;
     }
 
+    // Apps that publish a Windows media session without ever playing a song.
+    // The Riot Client is the big one: its login screen and launcher play
+    // video with sound, register a session titled "Riot Client", and that
+    // session reads as "Playing" whenever the music is paused - so it won the
+    // pick and the ticker scrolled "Riot Client - Riot Client - Riot Client".
+    // Each new client window can add another session, hence several at once.
+    static readonly string[] NonMusicApps =
+      { "riot", "leagueclient", "league of legends", "valorant" };
+    static readonly string[] NonMusicTitles =
+      { "riot client", "league of legends", "valorant" };
+
+    // True for a session that is an app talking, not a song playing. Matched on
+    // the app id and, because some launchers register under a generic browser
+    // shell id, on a title that is just the launcher's own name.
+    static bool IsNonMusic(string aumid, string title) {
+      string a = (aumid ?? "").ToLowerInvariant();
+      foreach (var h in NonMusicApps) if (a.Contains(h)) return true;
+      string t = (title ?? "").Trim().ToLowerInvariant();
+      if (t.Length == 0) return false;
+      // Exact names only, bar the Riot Client's own "Riot Client ..." variants:
+      // a YouTube upload of a Worlds anthem titled "League of Legends - ..."
+      // is music and has to stay on screen.
+      foreach (var h in NonMusicTitles) if (t == h) return true;
+      return t.StartsWith("riot client", StringComparison.Ordinal);
+    }
+
+    static string SessionTitle(GlobalSystemMediaTransportControlsSession s) {
+      try {
+        var p = Await(s.TryGetMediaPropertiesAsync());
+        return p == null ? "" : (p.Title ?? "");
+      } catch { return ""; }
+    }
+
     static bool IsMusicApp(string aumid) {
       if (string.IsNullOrEmpty(aumid)) return false;
       var l = aumid.ToLowerInvariant();
@@ -967,10 +1000,16 @@ namespace NowPlaying {
       string p = pinned ? pin.ToLowerInvariant() : null;
 
       GlobalSystemMediaTransportControlsSession best = null; int bestScore = -1;
+      bool skipped = false;
       foreach (var s in sessions) {
         string aumid = s.SourceAppUserModelId ?? "";
         bool matches = pinned && PinHit(aumid, p);
         if (pinned && mode == "only" && !matches) continue;   // locked out entirely
+        // Launchers and game clients are never the song. A pin that names one
+        // on purpose still wins; nothing else lets it through.
+        if (!matches && !IsMusicApp(aumid) && IsNonMusic(aumid, SessionTitle(s))) {
+          skipped = true; continue;
+        }
 
         int score = 0;
         if (matches) score += 10;      // a pinned app outranks anything merely playing
@@ -985,6 +1024,9 @@ namespace NowPlaying {
       if (best != null) return best;
       // Under "only" a missing match must yield nothing, never a stray fallback.
       if (pinned && mode == "only") return null;
+      // Everything left was a launcher: Windows' own "current" session is very
+      // likely that same launcher, so falling back to it would undo the filter.
+      if (skipped) return null;
       return mgr.GetCurrentSession();
     }
 
@@ -995,7 +1037,7 @@ namespace NowPlaying {
     // excluding the very app the user is asking about.
     internal class SessionInfo {
       public string Aumid = "", Title = "", Artist = "", Status = "";
-      public bool Musicish, ExcludedByPin;
+      public bool Musicish, ExcludedByPin, NotMusic;
     }
 
     internal static List<SessionInfo> AllSessions() {
@@ -1019,6 +1061,8 @@ namespace NowPlaying {
           try { si.Status = s.GetPlaybackInfo().PlaybackStatus.ToString(); } catch { }
           si.Musicish = IsMusicApp(si.Aumid);
           si.ExcludedByPin = pinned && mode == "only" && !PinHit(si.Aumid, pin);
+          si.NotMusic = !(pinned && PinHit(si.Aumid, pin)) && !si.Musicish
+                        && IsNonMusic(si.Aumid, si.Title);
           list.Add(si);
         }
       } catch { }

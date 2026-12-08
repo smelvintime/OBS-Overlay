@@ -117,6 +117,7 @@ namespace NowPlaying {
           sb.Append("<br><span class=\"muted\">").Append(Esc(s.Status));
           if (s.Musicish) sb.Append(" &middot; treated as a music app");
           if (s.ExcludedByPin) sb.Append(" &middot; <strong>excluded by the pin above</strong>");
+          if (s.NotMusic) sb.Append(" &middot; ignored: a launcher or game, not music");
           sb.Append("</span></td></tr>");
         }
         sb.Append("</table>");
@@ -294,6 +295,7 @@ namespace NowPlaying {
       foreach (var s in sessions) {
         sb.Append("  - ").Append(s.Aumid).Append(" [").Append(s.Status).Append("]")
           .Append(s.ExcludedByPin ? " EXCLUDED-BY-PIN" : "")
+          .Append(s.NotMusic ? " IGNORED-NOT-MUSIC" : "")
           .Append(" : ").Append(s.Title).Append("\r\n");
       }
       return sb.ToString();
