@@ -78,7 +78,12 @@ namespace NowPlaying {
       Type prog = typeof(Program);
       Equal(Call(prog, "IsNonMusic", "Riot Client", "Riot Client"), true, "Riot Client session ignored");
       Equal(Call(prog, "IsNonMusic", "RiotClientServices.exe", ""), true, "Riot app id ignored");
-      Equal(Call(prog, "IsNonMusic", "Chrome", "Riot Client"), true, "launcher title under a shell id ignored");
+      Equal(Call(prog, "IsNonMusic", "RiotClientUx.exe", "Riot Client"), true, "every Riot Client window ignored");
+      Equal(Call(prog, "IsNonMusic", "com.squirrel.Discord.Discord", "Discord"), true, "app announcing itself ignored");
+      Equal(Call(prog, "IsNonMusic", "Chrome", "VALORANT"), false, "YouTube video titled VALORANT still plays");
+      Equal(Call(prog, "IsNonMusic", "Chrome", "Riot Client update explained"), false, "YouTube video about the Riot Client still plays");
+      Equal(Call(prog, "IsNonMusic", "MSEdge", "Lofi hip hop radio - beats to relax/study to"), false, "Edge YouTube title");
+      Equal(Call(prog, "IsNonMusic", "308046B0AF4A39CB", "Never Gonna Give You Up"), false, "Firefox YouTube title");
       Equal(Call(prog, "IsNonMusic", "Spotify.exe", "Riot"), false, "a song called Riot still plays");
       Equal(Call(prog, "IsNonMusic", "Spotify.exe", "Bohemian Rhapsody"), false, "ordinary song");
       Equal(Call(prog, "IsNonMusic", "", ""), false, "empty session is not a launcher");

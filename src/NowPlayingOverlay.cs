@@ -934,22 +934,46 @@ namespace NowPlaying {
     // Each new client window can add another session, hence several at once.
     static readonly string[] NonMusicApps =
       { "riot", "leagueclient", "league of legends", "valorant" };
-    static readonly string[] NonMusicTitles =
-      { "riot client", "league of legends", "valorant" };
+    // Titles only ever matched whole. Firefox registers under a hash of its
+    // install folder rather than a name, so it cannot always be recognised as
+    // a browser; a whole-title match keeps its videos safe while still
+    // catching a Riot window that turns up under a nameless id.
+    static readonly string[] NonMusicTitles = { "riot client" };
 
-    // True for a session that is an app talking, not a song playing. Matched on
-    // the app id and, because some launchers register under a generic browser
-    // shell id, on a title that is just the launcher's own name.
+    // Browsers carry YouTube, SoundCloud, Twitch VODs and the rest: whatever a
+    // tab is playing is the thing to show, under the video's own title, so a
+    // browser session is never judged by its title - a video called
+    // "VALORANT" or "Riot Client update explained" must still come through.
+    static readonly string[] BrowserApps =
+      { "chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "thebrowsercompany" };
+
+    static bool IsBrowser(string aumid) {
+      string a = (aumid ?? "").ToLowerInvariant();
+      foreach (var b in BrowserApps) if (a.Contains(b)) return true;
+      return false;
+    }
+
+    // Letters and digits only, lowercased: "Riot Client" and "RiotClientUx.exe"
+    // compare on the same footing.
+    static string Squash(string s) {
+      var sb = new StringBuilder();
+      foreach (char c in (s ?? "").ToLowerInvariant()) if (char.IsLetterOrDigit(c)) sb.Append(c);
+      return sb.ToString();
+    }
+
+    // True for a session that is an app talking, not a song playing.
     static bool IsNonMusic(string aumid, string title) {
       string a = (aumid ?? "").ToLowerInvariant();
       foreach (var h in NonMusicApps) if (a.Contains(h)) return true;
+      if (IsBrowser(aumid)) return false;
       string t = (title ?? "").Trim().ToLowerInvariant();
       if (t.Length == 0) return false;
-      // Exact names only, bar the Riot Client's own "Riot Client ..." variants:
-      // a YouTube upload of a Worlds anthem titled "League of Legends - ..."
-      // is music and has to stay on screen.
       foreach (var h in NonMusicTitles) if (t == h) return true;
-      return t.StartsWith("riot client", StringComparison.Ordinal);
+      // Any other app whose "track" is just its own name - a launcher or game
+      // announcing itself rather than a song. "Riot Client" from
+      // "RiotClientUx.exe", "Discord" from "com.squirrel.Discord.Discord".
+      string st = Squash(t);
+      return st.Length >= 4 && Squash(aumid).Contains(st);
     }
 
     static string SessionTitle(GlobalSystemMediaTransportControlsSession s) {
