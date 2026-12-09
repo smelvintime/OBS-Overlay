@@ -540,7 +540,10 @@ It knows people three ways, tried in this order:
    pro with the Riot IDs (name **and** #tag) they are known to play on,
    seeded from [Tracking The Pros](https://www.trackingthepros.com/): every
    NA player's active NA accounts, plus the accounts Riot gave the teams at
-   the Worlds 2026 bootcamp. Edit it like any other file in the repo - add
+   the Worlds 2026 bootcamp. Streamers come from [mid.gg](https://mid.gg/streamers):
+   the NA accounts it links to each streamer it tracks, aliases included
+   (Dantes as `NICHOLAS STEWART#DOUG`, Tyler1's `HULKHULKHULK#ASDF`), merged
+   into the same row when the person is already listed. Edit it like any other file in the repo - add
    an account to someone's list, or a new person - and installs pick it up
    with their next automatic update.
 2. **Players met before.** Whenever someone is recognised, their account's
