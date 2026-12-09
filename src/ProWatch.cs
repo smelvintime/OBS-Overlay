@@ -6,7 +6,8 @@
 //
 //   1. The pro list - data/pros.json, built into the exe. Riot IDs with their
 //      #tag, each one an account a pro is known to play on. Seeded from
-//      Tracking The Pros (trackingthepros.com), edited like any other file in
+//      Tracking The Pros (trackingthepros.com), with streamers' NA accounts
+//      and aliases from mid.gg's streamer pages, edited like any other file in
 //      the repo, and on every install within minutes of an edit because the
 //      app updates itself from the source.
 //   2. Players met before - %APPDATA%\NowPlayingOverlay\pros-seen.json, keyed

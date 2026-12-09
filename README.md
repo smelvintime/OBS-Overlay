@@ -35,7 +35,8 @@ the music side at all.
   missing a sniper beats accusing the wrong viewer
 - 🏆 **Pros in your game**: when a game loads with pros or streamers in it,
   the bot says who, once; `!pros` asks on demand. Known from a pro account
-  list built into the app (seeded from Tracking The Pros), players it has
+  list built into the app (seeded from Tracking The Pros, plus streamers'
+  NA accounts and aliases from mid.gg), players it has
   recognised before, and who is live in League on Twitch right now. Exact
   matches only
 - 🎥 **A webcam frame** — a themed border that sits over the camera so the

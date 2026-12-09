@@ -393,6 +393,17 @@ namespace NowPlaying {
         + "{\"name\":\"V1per\",\"team\":\"\",\"role\":\"Top\",\"twitch\":\"Viper\",\"accounts\":[\"never type#1998\"]}]}");
       Equal(list.Count, 2, "an account without a tag is skipped");
 
+      // The real list built into the exe. Streamer aliases from mid.gg - a
+      // name nothing like the channel is exactly what only the list catches.
+      // Read straight from the resource: List() logs, and checks write nothing.
+      Dictionary<string, ProWatch.Pro> real;
+      using (var rs = typeof(ProWatch).Assembly.GetManifestResourceStream("pros.json"))
+      using (var rd = new System.IO.StreamReader(rs, Encoding.UTF8)) real = ProWatch.ParseList(rd.ReadToEnd());
+      Equal(real.ContainsKey("nicholas stewart#doug") ? real["nicholas stewart#doug"].Name + " " + real["nicholas stewart#doug"].Twitch : "",
+            "Dantes dantes", "Dantes alias in the built-in list");
+      Equal(real.ContainsKey("hulkhulkhulk#asdf") ? real["hulkhulkhulk#asdf"].Name : "", "Tyler1", "Tyler1 alias merged into his row");
+      Equal(real.ContainsKey("s8 is so fun#na1") ? real["s8 is so fun#na1"].Twitch : "", "loltyler1", "Tyler1 channel filled in");
+
       var seen = new Dictionary<string, ProWatch.Pro>();
       seen["a3"] = new ProWatch.Pro { Name = "Zven", Team = "Cloud9", Role = "ADC" };
       var players = new List<LobbyRanks.Player> {
