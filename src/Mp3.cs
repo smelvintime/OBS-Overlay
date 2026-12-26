@@ -1,8 +1,8 @@
 // YouTube link in, MP3 or MP4 in the Downloads folder out. The page is mp3.html.
 //
 // The rule this file is built around: it costs nothing until someone presses
-// the button. There is no Start(), no timer and no thread waiting for work. A
-// job creates one thread, that thread ends with the job, and the tools it runs
+// the button. There is no startup hook, no timer and no thread waiting for work.
+// A list of videos gets one thread, that thread ends with the list, and the tools it runs
 // are separate processes that exit and hand all their memory back.
 //
 // The tools (yt-dlp, the Deno runtime it needs for YouTube, and ffmpeg) are not
@@ -15,6 +15,7 @@
 // stream, so everything runs below normal priority and the download is capped.
 
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -48,28 +49,55 @@ namespace NowPlaying {
     class Cancelled : Exception { }
 
     // ------------------------------------------------------------------ state
+    // One line of the list on the page. Everything here is guarded by _lock.
+    class Job {
+      public int N;                     // what the page calls it
+      public string Id, Kind, Quality, Format;
+      public bool Cover;
+      public string State = "waiting";  // waiting|setup|downloading|converting|done|error
+      public string Detail = "Waiting for its turn...", Title = "", By = "", File = "";
+      public int Percent = -1;          // -1 = not known
+      public volatile bool Cancel;
+      public bool Finished { get { return State == "done" || State == "error"; } }
+    }
+
+    const int MaxWaiting = 50;
+
+    // Videos are done one after another. Side by side they would multiply the
+    // memory and fight a live stream for the connection.
     static readonly object _lock = new object();
-    static string _state = "idle";      // idle|setup|downloading|converting|done|error
-    static string _detail = "", _title = "", _file = "";
-    static int _percent = -1;           // -1 = not known
-    static bool _busy;
-    static volatile bool _cancel;
+    static readonly List<Job> _jobs = new List<Job>();
+    static Job _cur;                    // the one being worked on
+    static int _lastN;
+    static bool _busy;                  // the worker thread exists
     static Process _proc;
 
     internal static bool Busy { get { lock (_lock) return _busy; } }
 
+    static bool Cancelling { get { lock (_lock) return _cur != null && _cur.Cancel; } }
+
     static void Set(string state, string detail, int percent) {
-      lock (_lock) { _state = state; _detail = detail; _percent = percent; }
+      lock (_lock) { _cur.State = state; _cur.Detail = detail; _cur.Percent = percent; }
     }
 
     internal static string StatusJson() {
       lock (_lock) {
-        return "{\"state\":" + TwitchChat.Qs(_state)
-             + ",\"busy\":" + (_busy ? "true" : "false")
-             + ",\"detail\":" + TwitchChat.Qs(_detail)
-             + ",\"title\":" + TwitchChat.Qs(_title)
-             + ",\"file\":" + TwitchChat.Qs(_file.Length > 0 ? Path.GetFileName(_file) : "")
-             + ",\"percent\":" + _percent.ToString(CultureInfo.InvariantCulture) + "}";
+        var sb = new StringBuilder("{\"busy\":" + (_busy ? "true" : "false") + ",\"items\":[");
+        foreach (Job j in _jobs) {
+          if (sb[sb.Length - 1] == '}') sb.Append(',');
+          sb.Append("{\"n\":" + j.N.ToString(CultureInfo.InvariantCulture)
+             + ",\"id\":" + TwitchChat.Qs(j.Id)
+             + ",\"kind\":" + TwitchChat.Qs(j.Kind)
+             + ",\"quality\":" + TwitchChat.Qs(j.Quality)
+             + ",\"state\":" + TwitchChat.Qs(j.State)
+             + ",\"detail\":" + TwitchChat.Qs(j.Detail)
+             + ",\"cover\":" + (j.Cover ? "true" : "false")
+             + ",\"title\":" + TwitchChat.Qs(j.Title)
+             + ",\"by\":" + TwitchChat.Qs(j.By)
+             + ",\"file\":" + TwitchChat.Qs(j.File.Length > 0 ? Path.GetFileName(j.File) : "")
+             + ",\"percent\":" + j.Percent.ToString(CultureInfo.InvariantCulture) + "}");
+        }
+        return sb.Append("]}").ToString();
       }
     }
 
@@ -115,46 +143,76 @@ namespace NowPlaying {
 
     // ---------------------------------------------------------------- control
     internal static bool Start(string text, string kind, string quality, bool cover, out string err) {
-      err = "";
-      string id = VideoId(text);
-      if (id == null) { err = "That doesn't look like a link to a YouTube video."; return false; }
-      string format = FormatArgs(kind, quality, cover);
-      if (format == null) { err = "Reload this page and pick the options again."; return false; }
+      if (!Add(text, kind, quality, cover, out err)) return false;
       lock (_lock) {
-        if (_busy) { err = "One is already being converted."; return false; }
-        _busy = true; _cancel = false;
-        _state = "setup"; _detail = "Starting..."; _title = ""; _file = ""; _percent = -1;
+        if (_busy) return true;          // the worker will get to it
+        _busy = true;
       }
-      var t = new Thread(delegate() { Run(id, format, "." + kind); });
+      var t = new Thread(Work);
       t.IsBackground = true;
       t.Priority = ThreadPriority.BelowNormal;
       t.Start();
       return true;
     }
 
-    internal static void Cancel() {
-      Process p;
+    // Puts one video on the list. Each keeps the choices it was added with.
+    internal static bool Add(string text, string kind, string quality, bool cover, out string err) {
+      err = "";
+      string id = VideoId(text);
+      if (id == null) { err = "That doesn't look like a link to a YouTube video."; return false; }
+      string format = FormatArgs(kind, quality, cover);
+      if (format == null) { err = "Reload this page and pick the options again."; return false; }
       lock (_lock) {
-        if (!_busy) return;
-        _cancel = true;
-        p = _proc;
+        // Finished ones stay so they can still be played, up to a point.
+        while (_jobs.Count >= 2 * MaxWaiting && _jobs.Exists(j => j.Finished))
+          _jobs.RemoveAt(_jobs.FindIndex(j => j.Finished));
+        if (_jobs.Exists(j => !j.Finished && j.Id == id && j.Format == format)) {
+          err = "That one is already on the list."; return false;
+        }
+        if (_jobs.FindAll(j => !j.Finished).Count >= MaxWaiting) {
+          err = "The list is full. Add more when some have finished."; return false;
+        }
+        _jobs.Add(new Job { N = ++_lastN, Id = id, Kind = kind, Quality = quality, Format = format, Cover = cover });
+      }
+      return true;
+    }
+
+    // One video, or everything when n is 0. Finished ones stay as they are.
+    internal static void Cancel(int n) {
+      Process p = null;
+      lock (_lock) {
+        _jobs.RemoveAll(j => j.State == "waiting" && (n == 0 || j.N == n));
+        if (_cur != null && !_cur.Finished && (n == 0 || _cur.N == n)) {
+          _cur.Cancel = true;
+          p = _proc;
+        }
       }
       if (p != null) KillTree(p);
     }
+
+    // Tidies the list. The files themselves stay.
+    internal static void ClearFinished() { lock (_lock) _jobs.RemoveAll(j => j.Finished); }
 
     // For when the app itself is closing: the tools are separate programs and
     // would otherwise carry on without it. Kept short because on a restart the
     // new copy is already waiting for our port, and gives up after 3 seconds.
     internal static void Stop() {
-      Cancel();
+      Cancel(0);
       for (int i = 0; i < 15 && Busy; i++) Thread.Sleep(100);
+    }
+
+    // A finished video's file, or "".
+    internal static string FileOf(int n) {
+      lock (_lock) {
+        Job j = _jobs.Find(x => x.N == n);
+        return j == null ? "" : j.File;
+      }
     }
 
     // Opens the Downloads folder with the finished file selected. The path is
     // the one this class wrote, never one from the request.
-    internal static void ShowFile() {
-      string f;
-      lock (_lock) f = _file;
+    internal static void ShowFile(int n) {
+      string f = FileOf(n);
       if (f.Length == 0) return;
       try {
         string args = File.Exists(f) ? "/select,\"" + f + "\"" : "\"" + Path.GetDirectoryName(f) + "\"";
@@ -170,7 +228,21 @@ namespace NowPlaying {
     }
     static string Tool(string name) { return Path.Combine(Dir(), name); }
 
-    static void Run(string id, string format, string ext) {
+    // Works down the list, then ends, so an empty list has no thread.
+    static void Work() {
+      while (true) {
+        Job j;
+        lock (_lock) {
+          _cur = j = _jobs.Find(x => x.State == "waiting");
+          if (j == null) { _busy = false; return; }
+          j.State = "setup"; j.Detail = "Starting...";
+        }
+        Run(j);
+      }
+    }
+
+    static void Run(Job job) {
+      string id = job.Id, format = job.Format, ext = "." + job.Kind;
       string work = Path.Combine(Dir(), "work");
       try {
         Wipe(work);                      // leftovers from a job the app died in
@@ -181,7 +253,7 @@ namespace NowPlaying {
         } catch (JobError) {
           // YouTube changing something is the usual reason this breaks. If a
           // newer yt-dlp exists, get it and try once more before giving up.
-          if (_cancel || !UpdateYtDlp()) throw;
+          if (Cancelling || !UpdateYtDlp()) throw;
           Wipe(work);
           Directory.CreateDirectory(work);
           Convert(id, format, ext, work);
@@ -191,18 +263,17 @@ namespace NowPlaying {
         if (made.Length == 0) throw new JobError("YouTube didn't return anything for that video.");
         string dest = FreeName(DownloadsDir(), Path.GetFileNameWithoutExtension(made[0]), ext);
         File.Move(made[0], dest);
-        lock (_lock) _file = dest;
+        lock (_lock) job.File = dest;
         Set("done", "Saved to your Downloads folder.", 100);
         AppLog.Write("mp3: converted " + id);
       } catch (Exception ex) {
-        if (_cancel || ex is Cancelled) Set("idle", "", -1);
+        if (Cancelling || ex is Cancelled) lock (_lock) _jobs.Remove(job);
         else {
           AppLog.Write("mp3: " + id + " failed: " + ex.Message);
           Set("error", Friendly(ex), -1);
         }
       } finally {
         Wipe(work);
-        lock (_lock) _busy = false;
       }
     }
 
@@ -219,6 +290,7 @@ namespace NowPlaying {
         + " " + format
         // Machine-readable lines for the reader below; %()j is ASCII-only JSON.
         + " --print \"pre_process:@info %(live_status)s %(duration)s %(title)j\""
+        + " --print \"pre_process:@by %(artist,channel,uploader|)j\""
         + " --print \"post_process:@convert\""
         + " --progress-template \"download:@pct %(info.vcodec)s %(progress._percent_str)s\""
         + " --windows-filenames -o \"" + Path.Combine(work, "%(title).150B.%(ext)s") + "\""
@@ -230,9 +302,11 @@ namespace NowPlaying {
           if (f.Length < 4) return;
           live = f[1];
           double.TryParse(f[2], NumberStyles.Float, CultureInfo.InvariantCulture, out seconds);
-          // Wrapped because the parser's entry point expects an object.
-          string title = TwitchEvents.SNavPublic(TwitchEvents.NavPublic("{\"t\":" + f[3] + "}"), "t");
-          lock (_lock) _title = title;
+          string title = JsonText(f[3]);
+          lock (_lock) _cur.Title = title;
+        } else if (line.StartsWith("@by ", StringComparison.Ordinal)) {
+          string by = JsonText(line.Substring(4));
+          lock (_lock) _cur.By = by;
         } else if (line.StartsWith("@pct ", StringComparison.Ordinal)) {
           double pct;
           string[] f = line.Split(new[] { ' ' }, 3);
@@ -245,7 +319,7 @@ namespace NowPlaying {
           Set("converting", ext == ".mp3" ? "Turning it into an MP3..." : "Putting the video together...", -1);
       }, out stderr);
 
-      if (_cancel) throw new Cancelled();
+      if (Cancelling) throw new Cancelled();
       if (code != 0) {
         AppLog.Write("mp3: yt-dlp said: " + stderr);
         throw new JobError(Explain(stderr));
@@ -256,6 +330,11 @@ namespace NowPlaying {
         throw new JobError("Live streams don't work until they're over.");
       if (seconds > MaxHours * 3600)
         throw new JobError("That's too long. The limit is " + MaxHours + " hours.");
+    }
+
+    // Wrapped because the parser's entry point expects an object.
+    static string JsonText(string json) {
+      return TwitchEvents.SNavPublic(TwitchEvents.NavPublic("{\"t\":" + json + "}"), "t") ?? "";
     }
 
     internal static string Explain(string stderr) {
@@ -309,7 +388,7 @@ namespace NowPlaying {
         try {
           p.BeginOutputReadLine();
           p.BeginErrorReadLine();
-          if (_cancel) KillTree(p);            // pressed while it was starting
+          if (Cancelling) KillTree(p);          // pressed while it was starting
           if (!p.WaitForExit(JobTimeoutMs)) {
             KillTree(p);
             throw new JobError("That took too long, so it was stopped.");
@@ -420,7 +499,7 @@ namespace NowPlaying {
         var buf = new byte[81920];
         int n;
         while ((n = s.Read(buf, 0, buf.Length)) > 0) {
-          if (_cancel) throw new Cancelled();
+          if (Cancelling) throw new Cancelled();
           f.Write(buf, 0, n);
           got += n;
           if (total > 0) Set("setup", label, (int)(got * 100 / total));

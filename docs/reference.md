@@ -118,13 +118,22 @@ The built-in Twitch bot uses `/np`.
 
 ## YouTube download
 
-Open the **YouTube download** tab, or go to `/mp3`, paste a link and press the
-button. The file is saved to the Downloads folder. The choices are remembered:
+Open the **YouTube download** tab, or go to `/mp3`, paste one link or several and
+press the button. The files are saved to the Downloads folder. A guide is at the
+bottom of that page. The choices are remembered:
 
 - **Sound only (MP3)** at 192 kbps, or 320 or 128, or **Video (MP4)** at up to
   1080p, 720p or 480p. If a video isn't available that big, you get the biggest
   there is. Videos are saved as YouTube made them, so they need very little CPU.
-- **Cover picture** puts the video's picture on the file.
+- **Cover picture** puts the video's picture on the file, and shows it on the page.
+
+A finished download can be played on the page. Nothing is loaded until **Play** is
+pressed.
+
+Up to 50 videos can wait on the list. They are done one after another, each with
+the choices it was added with, and more can be added while it works. Any one of
+them can be cancelled, or all of them. If one fails, the rest carry on. Closing or
+restarting the app clears the list.
 
 Good to know:
 
@@ -137,9 +146,9 @@ Good to know:
   get the space back.
 - **yt-dlp keeps itself current.** Pressing the button checks for a new version
   at most once a day, and again if a download fails.
-- Videos can be up to 3 hours long. One converts at a time. Live streams,
+- Videos can be up to 3 hours long. Playlist links don't work. Live streams,
   private videos and age-restricted videos don't work.
-- Automatic app updates wait for a running download.
+- Automatic app updates wait for the list to finish.
 
 Only save videos you have the right to download.
 

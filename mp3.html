@@ -12,38 +12,77 @@
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--fg);
     font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif}
-  main{max-width:720px;margin:0 auto;padding:9vh 24px 40px}
+  main{max-width:780px;margin:0 auto;padding:9vh 24px 40px}
   h1{margin:0 0 8px;font-size:30px;letter-spacing:-.01em}
   p{margin:0;color:var(--dim);font-size:16px;line-height:1.5}
-  form{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 22px}
+  form{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px;margin:26px 0 22px}
   #link{flex:1 1 300px;min-width:0;background:var(--input);color:var(--fg);
-    border:2px solid var(--line);border-radius:12px;padding:17px 18px;font:inherit;font-size:18px}
+    border:2px solid var(--line);border-radius:12px;padding:17px 18px;font:inherit;font-size:18px;
+    line-height:1.4;resize:none;field-sizing:content;max-height:240px}
   #link::placeholder{color:var(--dim)}
+  #go{padding:19px 24px}
   button{border:0;border-radius:12px;padding:14px 24px;font:inherit;font-size:17px;
     font-weight:700;cursor:pointer;background:var(--accent);color:var(--on-accent)}
   button.quiet{background:var(--ghost);color:var(--fg)}
   button.quiet:hover{background:var(--ghost-h)}
-  button:disabled,input:disabled{opacity:.55;cursor:default}
+  button:disabled{opacity:.55;cursor:default}
   fieldset{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;
     margin:4px 0 0;padding:0;border:0;font-size:16px}
   fieldset label{display:flex;align-items:center;gap:9px;cursor:pointer}
   fieldset input{width:20px;height:20px;margin:0;accent-color:var(--accent)}
   select{background:var(--input);color:var(--fg);border:2px solid var(--line);
     border-radius:10px;padding:9px 10px;font:inherit}
-  input:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  input:focus-visible,button:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   [hidden]{display:none!important}
-  #box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
-  #box.error{border-color:var(--warn)}
-  #title{font-size:18px;font-weight:700;overflow-wrap:anywhere;margin-bottom:4px}
-  #detail{font-size:16px;color:var(--dim);line-height:1.5}
-  #box.done #detail,#box.error #detail{color:var(--fg)}
-  progress{display:block;width:100%;height:12px;margin-top:16px;border:0;border-radius:99px;
+  #msg{border:1px solid var(--warn);border-radius:12px;padding:14px 18px;margin-bottom:14px;color:var(--fg)}
+  #list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+  #list li,details{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px}
+  #list li{position:relative;overflow:hidden;display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px}
+  #list li[data-state=error]{border-color:var(--warn)}
+  #list li>*{position:relative}
+  /* With a cover, a card is the overlay's Big layout: the picture on the left
+     and the same picture blurred behind everything. */
+  #list li.art{background:#101012;border-color:rgba(255,255,255,.12);box-shadow:0 14px 40px rgba(0,0,0,.45);
+    --fg:#fff;--dim:rgba(255,255,255,.8);--ghost:rgba(255,255,255,.16);--ghost-h:rgba(255,255,255,.26);
+    --track:rgba(255,255,255,.2)}
+  #list .wash{position:absolute;inset:0;background-size:cover;background-position:center;opacity:.75;
+    filter:blur(38px) saturate(180%) brightness(.55);transform:scale(1.35)}
+  .pic{flex:0 0 auto;width:248px;max-width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:14px;
+    box-shadow:0 14px 40px rgba(0,0,0,.6)}
+  .text{flex:1 1 260px;min-width:0;color:var(--fg)}
+  .eyebrow{display:flex;align-items:center;gap:8px;color:var(--accent);font-size:12px;font-weight:700;
+    letter-spacing:.16em;text-transform:uppercase;margin-bottom:6px}
+  .eq{display:inline-flex;align-items:flex-end;gap:2px;height:13px}
+  .eq i{width:3px;height:60%;border-radius:2px;background:currentColor}
+  .eq i:nth-child(even){height:100%}
+  /* Moves only while something is playing: a moving page is never free. */
+  .playing .eq i{animation:bounce 1s ease-in-out infinite}
+  .playing .eq i:nth-child(2){animation-delay:.2s}.playing .eq i:nth-child(3){animation-delay:.4s}
+  .playing .eq i:nth-child(4){animation-delay:.15s}
+  @keyframes bounce{0%,100%{height:25%}50%{height:100%}}
+  @media (prefers-reduced-motion:reduce){.playing .eq i{animation:none}}
+  .title{font-size:18px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+  .art .title{font-size:24px;letter-spacing:-.01em;
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+  .by{font-size:16px;font-weight:500;color:var(--dim);margin-top:4px}
+  .detail{font-size:14px;color:var(--dim);line-height:1.5;margin-top:4px}
+  .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+  .btns button,#all,#clear{padding:10px 18px;font-size:15px}
+  video,audio{color-scheme:dark;display:block;flex:1 1 100%;width:100%}
+  video{max-height:70vh;border-radius:14px;background:#000}
+  #all,#clear{margin:12px 8px 0 0}
+  progress{display:block;flex:1 1 100%;width:100%;height:10px;border:0;border-radius:99px;
     overflow:hidden;background:var(--track);accent-color:var(--accent)}
   progress[value]{appearance:none;-webkit-appearance:none}
   progress::-webkit-progress-bar{background:var(--track)}
   progress::-webkit-progress-value{background:var(--accent)}
   progress::-moz-progress-bar{background:var(--accent)}
-  #box button{margin-top:18px}
+  details{margin-top:28px}
+  summary{cursor:pointer;font-size:17px;font-weight:700;border-radius:6px}
+  details h2{font-size:16px;margin:20px 0 4px}
+  details p,details li{font-size:15px;line-height:1.55;color:var(--dim)}
+  details ul,details ol{margin:4px 0 0;padding-left:22px}
+  details b{color:var(--fg)}
 </style>
 <script src="/shared.js"></script>
 <script>if(window.NPO) NPO.themeBoot('dashboard');</script>
@@ -51,10 +90,10 @@
 <body>
 <main>
   <h1>YouTube download</h1>
-  <p>Paste a YouTube link and press the button. The file goes in your Downloads folder.</p>
+  <p>Paste a YouTube link and press the button. Got several? Paste them all. The files go in your Downloads folder.</p>
   <form id="form">
-    <input id="link" type="text" autocomplete="off" spellcheck="false" autofocus
-           aria-label="YouTube link" placeholder="Paste the link here" />
+    <textarea id="link" rows="1" autocomplete="off" spellcheck="false" autofocus
+              aria-label="YouTube links" placeholder="Paste links here"></textarea>
     <button id="go">Get MP3</button>
     <fieldset id="opts" aria-label="What to download">
       <label><input type="radio" name="kind" value="mp3" checked />Sound only (MP3)</label>
@@ -71,19 +110,70 @@
       <label><input type="checkbox" id="cover" checked />Cover picture</label>
     </fieldset>
   </form>
-  <div id="box" hidden>
-    <div id="title"></div>
-    <div id="detail" role="status"></div>
-    <progress id="bar" max="100" aria-label="Progress"></progress>
-    <button id="show" type="button">Show me the file</button>
-    <button id="cancel" type="button" class="quiet">Cancel</button>
-  </div>
+  <div id="msg" role="alert" hidden></div>
+  <ul id="list" aria-label="Your downloads"></ul>
+  <button id="all" type="button" class="quiet" hidden>Cancel everything</button><button id="clear" type="button" class="quiet" hidden>Clear finished</button>
+
+  <details id="guide">
+    <summary>Help: how to use this and what it can do</summary>
+    <h2>The quick way</h2>
+    <ol>
+      <li>On YouTube, copy the link from the top of the browser, or press <b>Share</b> and then <b>Copy</b>.</li>
+      <li>Paste it in the box above.</li>
+      <li>Press the blue button.</li>
+      <li>When it's done, press <b>Play</b> to play it right here, or <b>Show me the file</b> to find it in your Downloads folder.</li>
+    </ol>
+    <h2>Several videos at once</h2>
+    <ul>
+      <li>Paste as many links as you like, up to 50. Put a space or a new line between them (<b>Shift</b> and <b>Enter</b> makes a new line).</li>
+      <li>They are done one after another, to go easy on your PC. You can add more while it works.</li>
+      <li>Each video keeps the choices you had picked when you added it. So you can add a song as an MP3, switch to Video, then add another.</li>
+      <li><b>Cancel</b> stops one video. <b>Cancel everything</b> stops the lot. Files that are already saved stay saved.</li>
+      <li>If one doesn't work, the others carry on.</li>
+      <li><b>Clear finished</b> tidies the list. It doesn't delete any files.</li>
+      <li>You can close this page and it keeps going. Closing the overlay app stops it.</li>
+    </ul>
+    <h2>Sound or video</h2>
+    <ul>
+      <li><b>Sound only (MP3)</b> is just the audio. Best for music and podcasts, and it plays on anything.</li>
+      <li><b>Video (MP4)</b> is the picture and the sound. It plays on anything and works in video editors.</li>
+    </ul>
+    <h2>Quality</h2>
+    <ul>
+      <li><b>MP3:</b> Normal (192 kbps) is right for nearly everyone. Highest (320 kbps) is a bigger file that rarely sounds different. Smaller file (128 kbps) saves space. An hour is about 85 MB on Normal, 145 MB on Highest and 60 MB on Smaller.</li>
+      <li><b>Video:</b> choose up to 1080p, 720p or 480p. Smaller numbers are less sharp but download faster. If a video doesn't come in the size you picked, you get the closest one it has.</li>
+    </ul>
+    <h2>Cover picture</h2>
+    <p>Puts the video's picture on the file, so it shows up in your music player and folders. You'll also see it on this page. Untick it if you don't want that.</p>
+    <h2>Good to know</h2>
+    <ul>
+      <li>Your choices are remembered for next time.</li>
+      <li>The title, the channel's name and any chapters are saved in the file too.</li>
+      <li>The very first download also fetches the converter (about 100 MB), so it takes longer.</li>
+      <li>Downloads are kept slow on purpose so they don't disturb a stream. A song takes seconds. A 10 minute video in 1080p takes about 3 minutes.</li>
+      <li>When nothing is downloading, this uses nothing.</li>
+    </ul>
+    <h2>What doesn't work</h2>
+    <ul>
+      <li>Live streams that are still going, private videos and age-restricted videos.</li>
+      <li>Videos longer than 3 hours.</li>
+      <li>Whole playlists or channels. Paste the links to the videos you want instead.</li>
+      <li>Other websites. It's only for YouTube.</li>
+    </ul>
+    <h2>If something goes wrong</h2>
+    <ul>
+      <li><b>One video failed:</b> check that it plays on YouTube, then paste the link again.</li>
+      <li><b>YouTube is refusing downloads:</b> wait an hour or so and try again.</li>
+      <li><b>Windows blocked the converter:</b> open Windows Security, look at Protection history, and allow it.</li>
+      <li><b>The overlay app isn't answering:</b> start the overlay again, then reload this page.</li>
+    </ul>
+    <p style="margin-top:16px">Only save videos you have the right to download.</p>
+  </details>
 </main>
 <script>
 (function(){
   function $(id){ return document.getElementById(id); }
-  var link = $('link'), go = $('go'), box = $('box'), bar = $('bar');
-  var starting = false;
+  var link = $('link'), go = $('go'), rows = {}, timer = 0, adding = false;
 
   // The choices are kept by the browser, so they cost the app nothing.
   function kind(){ return document.querySelector('[name=kind]:checked').value; }
@@ -115,49 +205,141 @@
     });
   }
 
-  // Asks again only while a job is running. A page left open on a finished job
-  // makes no requests at all.
-  function paint(s){
-    box.hidden = s.state === 'idle';
-    box.className = s.state;
-    $('title').textContent = s.title || '';
-    $('title').hidden = !s.title;
-    $('detail').textContent = s.detail || '';
-    bar.hidden = !s.busy;
-    if(s.percent >= 0) bar.value = s.percent; else bar.removeAttribute('value');
-    $('show').hidden = s.state !== 'done';
-    $('cancel').hidden = !s.busy;
-    link.disabled = go.disabled = !!s.busy;
-    if(s.busy) setTimeout(refresh, 800);
+  function say(text){ $('msg').textContent = text; $('msg').hidden = !text; }
+
+  // YouTube's own copy of the picture, fetched by the browser. Older videos
+  // don't have the big one and answer with a 120 pixel wide placeholder.
+  function setPic(li, id){
+    var img = li.querySelector('.pic');
+    function use(name){ img.src = 'https://i.ytimg.com/vi/' + id + '/' + name + '.jpg'; }
+    img.onload = function(){
+      if(img.naturalWidth <= 120) use('mqdefault');
+      else li.querySelector('.wash').style.backgroundImage = 'url("' + img.src + '")';
+    };
+    img.onerror = function(){ img.onerror = null; img.hidden = true; };   // no picture is fine
+    use('hq720');
   }
 
-  function lost(){
-    paint({state:'error', detail:'The overlay app isn’t answering. Make sure it is running, then reload this page.'});
+  function row(i){
+    var li = document.createElement('li');
+    li.innerHTML = (i.cover ? '<div class="wash"></div><img class="pic" alt="" referrerpolicy="no-referrer" />' : '')
+      + '<div class="text"><div class="eyebrow"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>'
+      + '<span class="what"></span></div><div class="title"></div><div class="by"></div>'
+      + '<div class="detail" role="status"></div><div class="btns">'
+      + '<button type="button" class="play">Play</button><button type="button" class="show quiet">Show me the file</button>'
+      + '<button type="button" class="stop quiet">Cancel</button></div></div>'
+      + '<progress max="100" aria-label="Progress"></progress>';
+    if(i.cover){ li.className = 'art'; setPic(li, i.id); }
+    li.querySelector('.show').onclick = function(){ call('/mp3/show?n=' + i.n).catch(lost); };
+    li.querySelector('.stop').onclick = function(){ this.disabled = true; call('/mp3/cancel?n=' + i.n).then(refresh, lost); };
+    li.querySelector('.play').onclick = function(){ play(li, i); };
+    return $('list').appendChild(li);
   }
+
+  // The player is made when Play is pressed and thrown away when it is closed
+  // or another one starts, so a list of finished videos loads none of them.
+  var player = null;
+  function closePlayer(){
+    if(!player) return;
+    var li = player.parentNode, pic = li.querySelector('.pic');
+    player.onerror = null; player.pause(); player.removeAttribute('src'); player.load(); player.remove(); player = null;
+    li.classList.remove('playing');
+    if(pic && pic.naturalWidth) pic.hidden = false;
+    li.querySelector('.play').textContent = 'Play';
+    label(li);
+  }
+  function play(li, i){
+    var again = player && player.parentNode === li;
+    closePlayer();
+    if(again) return;
+    var video = i.kind === 'mp4', p = player = document.createElement(video ? 'video' : 'audio');
+    p.controls = true;
+    p.onplay = p.onpause = p.onended = function(){ li.classList.toggle('playing', !p.paused); label(li); };
+    p.onerror = function(){ closePlayer(); say('That file couldn’t be played. It may have been moved or deleted.'); };
+    p.src = '/mp3/file?n=' + i.n;
+    say('');
+    if(video){
+      if(li.querySelector('.pic')) li.querySelector('.pic').hidden = true;
+      li.insertBefore(p, li.querySelector('.text'));
+    } else li.appendChild(p);
+    li.querySelector('.play').textContent = 'Close player';
+    p.play().catch(function(){});
+  }
+
+  function label(li){
+    var what = {waiting:'Next up', done:'Ready to play', error:'Didn’t work'}[li.dataset.state] || 'Downloading';
+    li.querySelector('.what').textContent = li.classList.contains('playing') ? 'Now playing' : what;
+  }
+
+  // Asks again only while something is running. A page left open on a finished
+  // list makes no requests at all.
+  function paint(s){
+    var seen = {}, left = 0, finished = 0;
+    s.items.forEach(function(i){
+      var li = seen[i.n] = rows[i.n] || row(i), bar = li.querySelector('progress');
+      var done = i.state === 'done', over = done || i.state === 'error';
+      if(over) finished++; else left++;
+      li.dataset.state = i.state;
+      label(li);
+      li.querySelector('.title').textContent = i.title || 'youtu.be/' + i.id;
+      li.querySelector('.by').textContent = i.by;
+      var text = (i.kind === 'mp3' ? 'MP3' : 'Video') + ': ' + i.detail, d = li.querySelector('.detail');
+      if(d.textContent !== text) d.textContent = text;
+      bar.hidden = over || i.state === 'waiting';
+      if(i.percent >= 0) bar.value = i.percent; else bar.removeAttribute('value');
+      li.querySelector('.play').hidden = li.querySelector('.show').hidden = !done;
+      li.querySelector('.stop').hidden = over;
+    });
+    Object.keys(rows).forEach(function(n){
+      if(seen[n]) return;
+      if(player && player.parentNode === rows[n]) closePlayer();
+      rows[n].remove();
+    });
+    rows = seen;
+    $('all').hidden = left < 2;
+    $('clear').hidden = !finished;
+    clearTimeout(timer);
+    if(s.busy) timer = setTimeout(refresh, 800);
+  }
+
+  function lost(){ say('The overlay app isn’t answering. Make sure it is running, then reload this page.'); }
 
   // One missed answer is usually a busy PC, so give it a few before saying so.
   var misses = 0;
   function refresh(){
+    clearTimeout(timer);
     call('/mp3/status').then(function(s){ misses = 0; paint(s); }, function(){
-      if(++misses < 5) setTimeout(refresh, 1500); else { misses = 0; lost(); }
+      if(++misses < 5) timer = setTimeout(refresh, 1500); else { misses = 0; lost(); }
     });
   }
 
-  function start(text){
-    text = text.trim();
-    if(!text || starting) return;
-    starting = true;
-    call('/mp3/start?url=' + encodeURIComponent(text.slice(0, 2000)) + '&kind=' + kind()
-         + '&quality=' + $('q-' + kind()).value + '&cover=' + ($('cover').checked ? 1 : 0)).then(function(r){
-      starting = false;
-      if(r.ok){ link.value = ''; refresh(); }
-      else paint({state:'error', detail:r.error});
-    }, function(){ starting = false; lost(); });
+  // One request per link, in order. Links the app turns down stay in the box
+  // with the reason, so nothing pasted disappears without a word.
+  function add(text){
+    // Also splits links that were pasted with nothing between them.
+    var links = text.match(/https?:\/\/(?:(?!https?:\/\/)\S)+/g) || [text.trim()];
+    if(!links[0] || adding) return;
+    adding = go.disabled = true;
+    var opts = '&kind=' + kind() + '&quality=' + $('q-' + kind()).value + '&cover=' + ($('cover').checked ? 1 : 0);
+    var bad = [], why = [];
+    say('');
+    links.reduce(function(p, l){
+      return p.then(function(){ return call('/mp3/start?url=' + encodeURIComponent(l.slice(0, 2000)) + opts); })
+              .then(function(r){ if(!r.ok){ bad.push(l); if(why.indexOf(r.error) < 0) why.push(r.error); } });
+    }, Promise.resolve()).then(function(){
+      link.value = bad.join('\n');
+      if(bad.length) say((links.length > 1 ? bad.length + ' of ' + links.length + ' links weren’t added. ' : '') + why.join(' '));
+      refresh();
+    }, lost).then(function(){ adding = go.disabled = false; });
   }
 
-  $('form').addEventListener('submit', function(e){ e.preventDefault(); start(link.value); });
-  $('cancel').addEventListener('click', function(){ call('/mp3/cancel').catch(function(){}); });
-  $('show').addEventListener('click', function(){ call('/mp3/show').catch(lost); });
+  $('form').addEventListener('submit', function(e){ e.preventDefault(); add(link.value); });
+  link.addEventListener('keydown', function(e){
+    if(e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); add(link.value); }
+  });
+  $('all').addEventListener('click', function(){ call('/mp3/cancel').then(refresh, lost); });
+  $('clear').addEventListener('click', function(){ call('/mp3/clear').then(refresh, lost); });
+  if(location.hash === '#guide') $('guide').open = true;
   refresh();
 })();
 </script>

@@ -127,7 +127,7 @@ icon → **Open dashboard…**):
 | **Saved looks** | Every look you saved, ready to copy back into OBS |
 | **Themes** | Apply, build, import and export whole-app colour themes |
 | **Chat bot** | Set up the `!song` bot with one click, switch it on, manage its commands |
-| **YouTube download** | Paste a link, get an MP3 or the video in Downloads. Uses nothing until you use it |
+| **YouTube download** | Paste one link or several, get MP3s or videos in Downloads. Uses nothing until you use it |
 | **How to use** | The same guidance, inside the app |
 
 ## Digging deeper

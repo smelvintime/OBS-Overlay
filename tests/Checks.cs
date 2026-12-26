@@ -506,7 +506,35 @@ namespace NowPlaying {
       Equal(Mp3.FormatArgs("mp3", "1080", false), null, "mp3 refuses a video quality");
       Equal(Mp3.FormatArgs("exe", "192", false), null, "unknown kind refused");
       Equal(Mp3.FormatArgs(null, null, false), null, "missing options refused");
-      foreach (string r in new[] { "/mp3/start", "/mp3/cancel", "/mp3/show" })
+
+      long from, to;
+      Equal(Program.MediaRange("bytes=0-", 5000000, out from, out to) && from == 0 && to == 1048575, true, "player gets a first piece");
+      Equal(Program.MediaRange("bytes=4999990-", 5000000, out from, out to) && from == 4999990 && to == 4999999, true, "player gets the end");
+      Equal(Program.MediaRange("bytes=-10", 5000000, out from, out to) && from == 4999990 && to == 4999999, true, "player gets the last bytes");
+      Equal(Program.MediaRange("bytes=5-9", 5000000, out from, out to) && from == 5 && to == 9, true, "player gets the middle");
+      Equal(Program.MediaRange("bytes=5000000-", 5000000, out from, out to), false, "past the end refused");
+      Equal(Program.MediaRange("bytes=0-", 0, out from, out to), false, "empty file refused");
+      Equal(Mp3.FileOf(12345), "", "unknown video has no file");
+
+      // The list itself. Add never starts the worker, so nothing downloads.
+      string link = "https://youtu.be/" + id;
+      Equal(Mp3.Add(link, "mp3", "192", true, out err), true, "first video added");
+      Equal(Mp3.Add(link, "mp3", "192", true, out err), false, "same video and choices only once");
+      Equal(Mp3.Add(link, "mp4", "720", false, out err), true, "same video, other choices");
+      Equal(Mp3.Add("https://youtu.be/aaaaaaaaaaa", "mp3", "320", false, out err), true, "third video added");
+      string list = Mp3.StatusJson();
+      var items = TwitchEvents.NavPublic(list) as Dictionary<string, object>;
+      Equal(((System.Collections.IList)items["items"]).Count, 3, "list is readable JSON with three videos");
+      Equal(list.Contains("\"kind\":\"mp4\",\"quality\":\"720\""), true, "each video keeps its own choices");
+      int first = int.Parse(System.Text.RegularExpressions.Regex.Match(list, "\"n\":(\\d+)").Groups[1].Value);
+      Mp3.Cancel(first + 1);
+      Equal(Mp3.StatusJson().Contains("\"kind\":\"mp4\""), false, "cancel removes the one asked for");
+      Equal(Mp3.StatusJson().Contains("aaaaaaaaaaa"), true, "cancel leaves the others");
+      for (int i = 0; i < 60; i++) Mp3.Add("https://youtu.be/bbbbbbbbb" + i.ToString("00"), "mp3", "192", true, out err);
+      Equal(err.StartsWith("The list is full"), true, "list has a limit");
+      Mp3.Cancel(0);
+      Equal(Mp3.StatusJson(), "{\"busy\":false,\"items\":[]}", "cancel all empties the list");
+      foreach (string r in new[] { "/mp3/start", "/mp3/cancel", "/mp3/show", "/mp3/clear", "/mp3/file" })
         Equal(Call(typeof(Program), "SameOriginRequest", "GET " + r + " HTTP/1.1\r\nSec-Fetch-Site: cross-site\r\n\r\n"), false, "cross-site " + r + " blocked");
     }
 
