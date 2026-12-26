@@ -35,7 +35,7 @@ namespace NowPlaying {
       try {
         Set(typeof(LeagueStats), "_dayLoaded", true); // fixtures never touch the user's day file
         ParserChecks(); ScheduleChecks(); HistoryChecks(); TransportAndRosterChecks(); HeaderChecks(); EqualiserChecks();
-        ProChecks();
+        ProChecks(); Mp3Checks();
         Console.WriteLine(_checks + " checks passed (offline; no app startup or user settings writes).");
         return 0;
       } catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
@@ -479,8 +479,29 @@ namespace NowPlaying {
       }
     }
 
+    static void Mp3Checks() {
+      const string id = "jNQXAC9IVRw";
+      foreach (string good in new[] {
+          "https://www.youtube.com/watch?v=" + id, "look https://youtu.be/" + id + "?si=abc here",
+          "https://m.youtube.com/watch?list=PL1&v=" + id + "&t=3", "https://youtube.com/shorts/" + id,
+          "https://music.youtube.com/watch?v=" + id })
+        Equal(Mp3.VideoId(good), id, "mp3 link " + good);
+      foreach (string bad in new[] {
+          null, "", id, "https://evil.example/watch?v=" + id, "https://youtube.com@evil.example/watch?v=" + id,
+          "https://youtube.com/playlist?list=PL1", "https://youtu.be/--exec", "https://youtu.be/" + id + "%22" })
+        Equal(Mp3.VideoId(bad), null, "mp3 refuses " + bad);
+      string a = new string('a', 64), b = new string('b', 64);
+      Equal(Mp3.HashFor(b + "  yt-dlp\n" + a + "  yt-dlp.exe\n" + b + "  yt-dlp_x86.exe\n", "yt-dlp.exe"), a, "mp3 checksum list");
+      Equal(Mp3.FirstHash("\r\nAlgorithm : SHA256\r\nHash      : " + a + "\r\n"), a, "mp3 single checksum");
+      string err;
+      Equal(Mp3.Start("nope", out err), false, "mp3 bad link starts nothing");
+      Equal(Mp3.Busy, false, "mp3 idle after a bad link");
+      foreach (string r in new[] { "/mp3/start", "/mp3/cancel", "/mp3/show" })
+        Equal(Call(typeof(Program), "SameOriginRequest", "GET " + r + " HTTP/1.1\r\nSec-Fetch-Site: cross-site\r\n\r\n"), false, "cross-site " + r + " blocked");
+    }
+
     static void HeaderChecks() {
-      foreach (string page in new[] { "/app", "/help/", "/control", "/layouts", "/customize/", "/alerts", "/stats" })
+      foreach (string page in new[] { "/app", "/help/", "/control", "/layouts", "/customize/", "/alerts", "/stats", "/mp3" })
         Equal(Call(typeof(Program), "IsEmbeddedPage", page), true, "embedded page " + page);
       Equal(Call(typeof(Program), "SameOriginRequest", "GET /features/set HTTP/1.1\r\nSec-Fetch-Site: cross-site\r\n\r\n"), false, "cross-site feature toggle blocked");
       // Read the actual response writer without starting the application server.

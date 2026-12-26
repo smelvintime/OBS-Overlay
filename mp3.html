@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>YouTube to MP3</title>
+<style>
+  :root{ --bg:#080B14; --panel:#10141F; --line:#1E2740; --fg:#EAF2FF; --dim:#8A9BC0;
+         --accent:#9BD4F5; --on-accent:#04121F; --input:#0A0F1A; --ghost:#1B2438;
+         --ghost-h:#24304A; --track:#2A3550; --warn:#e8b339; }
+  /* Other palettes come from /themes as data - shared.js applies them. */
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif}
+  main{max-width:720px;margin:0 auto;padding:9vh 24px 40px}
+  h1{margin:0 0 8px;font-size:30px;letter-spacing:-.01em}
+  p{margin:0;color:var(--dim);font-size:16px;line-height:1.5}
+  form{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 22px}
+  input{flex:1 1 300px;min-width:0;background:var(--input);color:var(--fg);
+    border:2px solid var(--line);border-radius:12px;padding:17px 18px;font:inherit;font-size:18px}
+  input::placeholder{color:var(--dim)}
+  button{border:0;border-radius:12px;padding:14px 24px;font:inherit;font-size:17px;
+    font-weight:700;cursor:pointer;background:var(--accent);color:var(--on-accent)}
+  button.quiet{background:var(--ghost);color:var(--fg)}
+  button.quiet:hover{background:var(--ghost-h)}
+  button:disabled,input:disabled{opacity:.55;cursor:default}
+  input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  [hidden]{display:none!important}
+  #box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+  #box.error{border-color:var(--warn)}
+  #title{font-size:18px;font-weight:700;overflow-wrap:anywhere;margin-bottom:4px}
+  #detail{font-size:16px;color:var(--dim);line-height:1.5}
+  #box.done #detail,#box.error #detail{color:var(--fg)}
+  progress{display:block;width:100%;height:12px;margin-top:16px;border:0;border-radius:99px;
+    overflow:hidden;background:var(--track);accent-color:var(--accent)}
+  progress[value]{appearance:none;-webkit-appearance:none}
+  progress::-webkit-progress-bar{background:var(--track)}
+  progress::-webkit-progress-value{background:var(--accent)}
+  progress::-moz-progress-bar{background:var(--accent)}
+  #box button{margin-top:18px}
+</style>
+<script src="/shared.js"></script>
+<script>if(window.NPO) NPO.themeBoot('dashboard');</script>
+</head>
+<body>
+<main>
+  <h1>YouTube to MP3</h1>
+  <p>Paste a YouTube link. The MP3 goes in your Downloads folder.</p>
+  <form id="form">
+    <input id="link" type="text" autocomplete="off" spellcheck="false" autofocus
+           aria-label="YouTube link" placeholder="Paste the link here" />
+    <button id="go">Get MP3</button>
+  </form>
+  <div id="box" hidden>
+    <div id="title"></div>
+    <div id="detail" role="status"></div>
+    <progress id="bar" max="100" aria-label="Progress"></progress>
+    <button id="show" type="button">Show me the file</button>
+    <button id="cancel" type="button" class="quiet">Cancel</button>
+  </div>
+</main>
+<script>
+(function(){
+  function $(id){ return document.getElementById(id); }
+  var link = $('link'), go = $('go'), box = $('box'), bar = $('bar');
+  var starting = false;
+
+  function call(path){
+    return fetch(path, {cache:'no-store'}).then(function(r){
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
+  // Asks again only while a job is running. A page left open on a finished job
+  // makes no requests at all.
+  function paint(s){
+    box.hidden = s.state === 'idle';
+    box.className = s.state;
+    $('title').textContent = s.title || '';
+    $('title').hidden = !s.title;
+    $('detail').textContent = s.detail || '';
+    bar.hidden = !s.busy;
+    if(s.percent >= 0) bar.value = s.percent; else bar.removeAttribute('value');
+    $('show').hidden = s.state !== 'done';
+    $('cancel').hidden = !s.busy;
+    link.disabled = go.disabled = !!s.busy;
+    if(s.busy) setTimeout(refresh, 800);
+  }
+
+  function lost(){
+    paint({state:'error', detail:'The overlay app isn’t answering. Make sure it is running, then reload this page.'});
+  }
+
+  // One missed answer is usually a busy PC, so give it a few before saying so.
+  var misses = 0;
+  function refresh(){
+    call('/mp3/status').then(function(s){ misses = 0; paint(s); }, function(){
+      if(++misses < 5) setTimeout(refresh, 1500); else { misses = 0; lost(); }
+    });
+  }
+
+  function start(text){
+    text = text.trim();
+    if(!text || starting) return;
+    starting = true;
+    call('/mp3/start?url=' + encodeURIComponent(text.slice(0, 2000))).then(function(r){
+      starting = false;
+      if(r.ok){ link.value = ''; refresh(); }
+      else paint({state:'error', detail:r.error});
+    }, function(){ starting = false; lost(); });
+  }
+
+  $('form').addEventListener('submit', function(e){ e.preventDefault(); start(link.value); });
+  // Pasting a link is the whole job: no need to find the button afterwards.
+  link.addEventListener('paste', function(){
+    setTimeout(function(){ if(/^\s*https?:\/\/\S+\s*$/.test(link.value)) start(link.value); }, 0);
+  });
+  $('cancel').addEventListener('click', function(){ call('/mp3/cancel').catch(function(){}); });
+  $('show').addEventListener('click', function(){ call('/mp3/show').catch(lost); });
+  refresh();
+})();
+</script>
+</body>
+</html>

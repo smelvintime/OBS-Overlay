@@ -116,6 +116,26 @@ it reports the Windows media session and iTunes separately, plus which one was c
 
 The built-in Twitch bot uses `/np`.
 
+## YouTube to MP3
+
+Open the **YouTube to MP3** tab, or go to `/mp3`, and paste a link. The MP3 is
+saved to the Downloads folder at 192 kbps.
+
+- **It costs nothing when unused.** It has no background thread and no timer.
+  A conversion runs as separate programs that close when it finishes, below
+  normal priority, with the download capped at 2 MB/s.
+- **The first conversion downloads its tools**: yt-dlp, Deno and ffmpeg. That is
+  about 100 MB to download and 210 MB on disk. Each file is checked against a
+  SHA-256 and kept in `%APPDATA%\NowPlayingOverlay\mp3`. Delete that folder to
+  get the space back.
+- **yt-dlp keeps itself current.** Pressing the button checks for a new version
+  at most once a day, and again if a conversion fails.
+- Videos can be up to 3 hours long. One converts at a time. Live streams,
+  private videos and age-restricted videos don't work.
+- Automatic app updates wait for a running conversion.
+
+Only save videos you have the right to download.
+
 ## Building details
 
 `Build.bat` runs `build.ps1`, which compiles with the C# compiler included in the

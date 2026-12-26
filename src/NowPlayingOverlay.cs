@@ -366,6 +366,7 @@ namespace NowPlaying {
       menu.Items.Add("Compare layouts...", null, (s, e) => OpenUrl("/app#layouts"));
       menu.Items.Add("Chat bot...", null, (s, e) => OpenUrl("/app#bot"));
       menu.Items.Add("Preview overlay...", null, (s, e) => OpenUrl("/"));
+      menu.Items.Add("YouTube to MP3...", null, (s, e) => OpenUrl("/mp3"));
       menu.Items.Add(new ToolStripSeparator());
 
       var twitch = new ToolStripMenuItem("Twitch alerts and stats");
@@ -1737,6 +1738,20 @@ namespace NowPlaying {
             // are provable here without a game or a viewer list.
             SendPrivate(ns, 200, "application/json; charset=utf-8",
                         Encoding.UTF8.GetBytes(GhostWatch.TestMatch()));
+          } else if (route == "/mp3/status") {
+            SendPrivate(ns, 200, "application/json; charset=utf-8",
+                        Encoding.UTF8.GetBytes(Mp3.StatusJson()));
+          } else if (route == "/mp3/start" || route == "/mp3/cancel" || route == "/mp3/show") {
+            // Downloads files, runs programs and opens a window, so only our
+            // own page may ask.
+            if (!SameOriginRequest(req)) { SendForbidden(ns); return; }
+            string merr = "";
+            bool mok = true;
+            if (route == "/mp3/start") mok = Mp3.Start(QueryParam(path, "url"), out merr);
+            else if (route == "/mp3/cancel") Mp3.Cancel();
+            else Mp3.ShowFile();
+            SendPrivate(ns, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(
+              "{\"ok\":" + (mok ? "true" : "false") + ",\"error\":" + Q(merr) + "}"));
           } else if (route == "/media-list") {
             SendPrivate(ns, 200, "application/json; charset=utf-8",
                         Encoding.UTF8.GetBytes(MediaListJson()));
