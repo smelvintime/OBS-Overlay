@@ -199,7 +199,7 @@ namespace NowPlaying {
       lock (_lock) { avail = _available; note = _latestNote; }
       if (!avail) { _autoWhy = "up to date"; return; }
       if (LeagueStats.BusyWithGame()) { _autoWhy = "waiting for League to finish"; return; }
-      if (Mp3.Busy) { _autoWhy = "waiting for an MP3 to finish"; return; }
+      if (Mp3.Busy) { _autoWhy = "waiting for a YouTube download to finish"; return; }
 
       // An hour before another attempt. A build that fails - a compiler that
       // is not there, a half-pushed commit - would otherwise be retried every

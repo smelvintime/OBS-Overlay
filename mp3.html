@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>YouTube to MP3</title>
+<title>YouTube download</title>
 <style>
   :root{ --bg:#080B14; --panel:#10141F; --line:#1E2740; --fg:#EAF2FF; --dim:#8A9BC0;
          --accent:#9BD4F5; --on-accent:#04121F; --input:#0A0F1A; --ghost:#1B2438;
@@ -16,15 +16,21 @@
   h1{margin:0 0 8px;font-size:30px;letter-spacing:-.01em}
   p{margin:0;color:var(--dim);font-size:16px;line-height:1.5}
   form{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 22px}
-  input{flex:1 1 300px;min-width:0;background:var(--input);color:var(--fg);
+  #link{flex:1 1 300px;min-width:0;background:var(--input);color:var(--fg);
     border:2px solid var(--line);border-radius:12px;padding:17px 18px;font:inherit;font-size:18px}
-  input::placeholder{color:var(--dim)}
+  #link::placeholder{color:var(--dim)}
   button{border:0;border-radius:12px;padding:14px 24px;font:inherit;font-size:17px;
     font-weight:700;cursor:pointer;background:var(--accent);color:var(--on-accent)}
   button.quiet{background:var(--ghost);color:var(--fg)}
   button.quiet:hover{background:var(--ghost-h)}
   button:disabled,input:disabled{opacity:.55;cursor:default}
-  input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  fieldset{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;
+    margin:4px 0 0;padding:0;border:0;font-size:16px}
+  fieldset label{display:flex;align-items:center;gap:9px;cursor:pointer}
+  fieldset input{width:20px;height:20px;margin:0;accent-color:var(--accent)}
+  select{background:var(--input);color:var(--fg);border:2px solid var(--line);
+    border-radius:10px;padding:9px 10px;font:inherit}
+  input:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   [hidden]{display:none!important}
   #box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
   #box.error{border-color:var(--warn)}
@@ -44,12 +50,26 @@
 </head>
 <body>
 <main>
-  <h1>YouTube to MP3</h1>
-  <p>Paste a YouTube link. The MP3 goes in your Downloads folder.</p>
+  <h1>YouTube download</h1>
+  <p>Paste a YouTube link and press the button. The file goes in your Downloads folder.</p>
   <form id="form">
     <input id="link" type="text" autocomplete="off" spellcheck="false" autofocus
            aria-label="YouTube link" placeholder="Paste the link here" />
     <button id="go">Get MP3</button>
+    <fieldset id="opts" aria-label="What to download">
+      <label><input type="radio" name="kind" value="mp3" checked />Sound only (MP3)</label>
+      <label><input type="radio" name="kind" value="mp4" />Video (MP4)</label>
+      <label>Quality <select id="q-mp3">
+        <option value="320">Highest, biggest file</option>
+        <option value="192" selected>Normal</option>
+        <option value="128">Smaller file</option>
+      </select><select id="q-mp4" hidden>
+        <option value="1080" selected>Best, up to 1080p</option>
+        <option value="720">720p</option>
+        <option value="480">480p, smallest file</option>
+      </select></label>
+      <label><input type="checkbox" id="cover" checked />Cover picture</label>
+    </fieldset>
   </form>
   <div id="box" hidden>
     <div id="title"></div>
@@ -64,6 +84,29 @@
   function $(id){ return document.getElementById(id); }
   var link = $('link'), go = $('go'), box = $('box'), bar = $('bar');
   var starting = false;
+
+  // The choices are kept by the browser, so they cost the app nothing.
+  function kind(){ return document.querySelector('[name=kind]:checked').value; }
+  function showKind(){
+    var k = kind();
+    $('q-mp3').hidden = k !== 'mp3'; $('q-mp4').hidden = k !== 'mp4';
+    go.textContent = k === 'mp3' ? 'Get MP3' : 'Get video';
+  }
+  try {
+    var saved = JSON.parse(localStorage.getItem('ytdl') || '{}');
+    if(saved.kind === 'mp4') document.querySelector('[value=mp4]').checked = true;
+    ['mp3','mp4'].forEach(function(k){
+      var s = $('q-' + k);
+      if([].some.call(s.options, function(o){ return o.value === saved[k]; })) s.value = saved[k];
+    });
+    if(saved.cover === false) $('cover').checked = false;
+  } catch(e){}
+  showKind();
+  $('opts').addEventListener('change', function(){
+    showKind();
+    try { localStorage.setItem('ytdl', JSON.stringify({kind:kind(), mp3:$('q-mp3').value,
+      mp4:$('q-mp4').value, cover:$('cover').checked})); } catch(e){}
+  });
 
   function call(path){
     return fetch(path, {cache:'no-store'}).then(function(r){
@@ -104,7 +147,8 @@
     text = text.trim();
     if(!text || starting) return;
     starting = true;
-    call('/mp3/start?url=' + encodeURIComponent(text.slice(0, 2000))).then(function(r){
+    call('/mp3/start?url=' + encodeURIComponent(text.slice(0, 2000)) + '&kind=' + kind()
+         + '&quality=' + $('q-' + kind()).value + '&cover=' + ($('cover').checked ? 1 : 0)).then(function(r){
       starting = false;
       if(r.ok){ link.value = ''; refresh(); }
       else paint({state:'error', detail:r.error});
@@ -112,10 +156,6 @@
   }
 
   $('form').addEventListener('submit', function(e){ e.preventDefault(); start(link.value); });
-  // Pasting a link is the whole job: no need to find the button afterwards.
-  link.addEventListener('paste', function(){
-    setTimeout(function(){ if(/^\s*https?:\/\/\S+\s*$/.test(link.value)) start(link.value); }, 0);
-  });
   $('cancel').addEventListener('click', function(){ call('/mp3/cancel').catch(function(){}); });
   $('show').addEventListener('click', function(){ call('/mp3/show').catch(lost); });
   refresh();

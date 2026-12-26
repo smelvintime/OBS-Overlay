@@ -494,8 +494,18 @@ namespace NowPlaying {
       Equal(Mp3.HashFor(b + "  yt-dlp\n" + a + "  yt-dlp.exe\n" + b + "  yt-dlp_x86.exe\n", "yt-dlp.exe"), a, "mp3 checksum list");
       Equal(Mp3.FirstHash("\r\nAlgorithm : SHA256\r\nHash      : " + a + "\r\n"), a, "mp3 single checksum");
       string err;
-      Equal(Mp3.Start("nope", out err), false, "mp3 bad link starts nothing");
+      Equal(Mp3.Start("nope", "mp3", "192", true, out err), false, "mp3 bad link starts nothing");
+      Equal(Mp3.Start("https://youtu.be/" + id, "mp3", "192K --exec calc", true, out err), false, "mp3 made-up quality starts nothing");
       Equal(Mp3.Busy, false, "mp3 idle after a bad link");
+      foreach (string q in new[] { "320", "192", "128" })
+        Equal(Mp3.FormatArgs("mp3", q, false).Contains("--audio-quality " + q + "K"), true, "mp3 quality " + q);
+      foreach (string q in new[] { "1080", "720", "480" })
+        Equal(Mp3.FormatArgs("mp4", q, false).Contains("res:" + q + ","), true, "video quality " + q);
+      Equal(Mp3.FormatArgs("mp3", "192", true).Contains("--embed-thumbnail"), true, "cover wanted");
+      Equal(Mp3.FormatArgs("mp3", "192", false).Contains("--embed-thumbnail"), false, "cover not wanted");
+      Equal(Mp3.FormatArgs("mp3", "1080", false), null, "mp3 refuses a video quality");
+      Equal(Mp3.FormatArgs("exe", "192", false), null, "unknown kind refused");
+      Equal(Mp3.FormatArgs(null, null, false), null, "missing options refused");
       foreach (string r in new[] { "/mp3/start", "/mp3/cancel", "/mp3/show" })
         Equal(Call(typeof(Program), "SameOriginRequest", "GET " + r + " HTTP/1.1\r\nSec-Fetch-Site: cross-site\r\n\r\n"), false, "cross-site " + r + " blocked");
     }

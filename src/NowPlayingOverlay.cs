@@ -366,7 +366,7 @@ namespace NowPlaying {
       menu.Items.Add("Compare layouts...", null, (s, e) => OpenUrl("/app#layouts"));
       menu.Items.Add("Chat bot...", null, (s, e) => OpenUrl("/app#bot"));
       menu.Items.Add("Preview overlay...", null, (s, e) => OpenUrl("/"));
-      menu.Items.Add("YouTube to MP3...", null, (s, e) => OpenUrl("/mp3"));
+      menu.Items.Add("YouTube download...", null, (s, e) => OpenUrl("/mp3"));
       menu.Items.Add(new ToolStripSeparator());
 
       var twitch = new ToolStripMenuItem("Twitch alerts and stats");
@@ -458,6 +458,7 @@ namespace NowPlaying {
     static void Shutdown() {
       AppLog.Write("shutdown requested from tray menu");
       HideTray();
+      Mp3.Stop();
       try { Application.Exit(); } catch { }
       Environment.Exit(0);
     }
@@ -488,6 +489,7 @@ namespace NowPlaying {
           return;
         }
         HideTray();
+        Mp3.Stop();
         Environment.Exit(0);
       });
       t.IsBackground = true;
@@ -1747,7 +1749,8 @@ namespace NowPlaying {
             if (!SameOriginRequest(req)) { SendForbidden(ns); return; }
             string merr = "";
             bool mok = true;
-            if (route == "/mp3/start") mok = Mp3.Start(QueryParam(path, "url"), out merr);
+            if (route == "/mp3/start") mok = Mp3.Start(QueryParam(path, "url"), QueryParam(path, "kind"),
+                                                      QueryParam(path, "quality"), QueryParam(path, "cover") == "1", out merr);
             else if (route == "/mp3/cancel") Mp3.Cancel();
             else Mp3.ShowFile();
             SendPrivate(ns, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(

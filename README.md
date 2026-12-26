@@ -98,7 +98,7 @@ inside Windows.
 > you tick *Start with Windows*, captures system audio **only** for the live
 > equaliser, opens a listening socket because it **is** a local web server for
 > OBS, and reads the process list to find your music player. If you use the
-> **YouTube to MP3** page, it also downloads and runs yt-dlp, Deno and ffmpeg. All of it is in the
+> **YouTube download** page, it also downloads and runs yt-dlp, Deno and ffmpeg. All of it is in the
 > source you just downloaded, and the server is unreachable from outside your
 > machine.
 
@@ -127,7 +127,7 @@ icon → **Open dashboard…**):
 | **Saved looks** | Every look you saved, ready to copy back into OBS |
 | **Themes** | Apply, build, import and export whole-app colour themes |
 | **Chat bot** | Set up the `!song` bot with one click, switch it on, manage its commands |
-| **YouTube to MP3** | Paste a link, get an MP3 in Downloads. Uses nothing until you use it |
+| **YouTube download** | Paste a link, get an MP3 or the video in Downloads. Uses nothing until you use it |
 | **How to use** | The same guidance, inside the app |
 
 ## Digging deeper

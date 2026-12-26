@@ -1,4 +1,4 @@
-// YouTube link in, MP3 in the Downloads folder out. The page is mp3.html.
+// YouTube link in, MP3 or MP4 in the Downloads folder out. The page is mp3.html.
 //
 // The rule this file is built around: it costs nothing until someone presses
 // the button. There is no Start(), no timer and no thread waiting for work. A
@@ -98,17 +98,34 @@ namespace NowPlaying {
       return null;
     }
 
+    // The page's choices as yt-dlp arguments, or null for anything the page does
+    // not offer. Like the link, what was sent is only ever compared, never
+    // copied onto the command line.
+    internal static string FormatArgs(string kind, string quality, bool cover) {
+      string a;
+      if (kind == "mp3" && (quality == "320" || quality == "192" || quality == "128"))
+        a = "-f bestaudio/best -x --audio-format mp3 --audio-quality " + quality + "K";
+      // H.264 and AAC because everything plays and edits them. YouTube has them
+      // ready made up to 1080p, so nothing is re-encoded and the CPU stays quiet.
+      else if (kind == "mp4" && (quality == "1080" || quality == "720" || quality == "480"))
+        a = "-f bv*+ba/b -S res:" + quality + ",vcodec:h264,acodec:aac --merge-output-format mp4 --remux-video mp4";
+      else return null;
+      return a + " --embed-metadata" + (cover ? " --embed-thumbnail --convert-thumbnails jpg" : "");
+    }
+
     // ---------------------------------------------------------------- control
-    internal static bool Start(string text, out string err) {
+    internal static bool Start(string text, string kind, string quality, bool cover, out string err) {
       err = "";
       string id = VideoId(text);
       if (id == null) { err = "That doesn't look like a link to a YouTube video."; return false; }
+      string format = FormatArgs(kind, quality, cover);
+      if (format == null) { err = "Reload this page and pick the options again."; return false; }
       lock (_lock) {
         if (_busy) { err = "One is already being converted."; return false; }
         _busy = true; _cancel = false;
         _state = "setup"; _detail = "Starting..."; _title = ""; _file = ""; _percent = -1;
       }
-      var t = new Thread(delegate() { Run(id); });
+      var t = new Thread(delegate() { Run(id, format, "." + kind); });
       t.IsBackground = true;
       t.Priority = ThreadPriority.BelowNormal;
       t.Start();
@@ -123,6 +140,14 @@ namespace NowPlaying {
         p = _proc;
       }
       if (p != null) KillTree(p);
+    }
+
+    // For when the app itself is closing: the tools are separate programs and
+    // would otherwise carry on without it. Kept short because on a restart the
+    // new copy is already waiting for our port, and gives up after 3 seconds.
+    internal static void Stop() {
+      Cancel();
+      for (int i = 0; i < 15 && Busy; i++) Thread.Sleep(100);
     }
 
     // Opens the Downloads folder with the finished file selected. The path is
@@ -145,26 +170,26 @@ namespace NowPlaying {
     }
     static string Tool(string name) { return Path.Combine(Dir(), name); }
 
-    static void Run(string id) {
+    static void Run(string id, string format, string ext) {
       string work = Path.Combine(Dir(), "work");
       try {
         Wipe(work);                      // leftovers from a job the app died in
         Directory.CreateDirectory(work);
         EnsureTools();
         try {
-          Convert(id, work);
+          Convert(id, format, ext, work);
         } catch (JobError) {
           // YouTube changing something is the usual reason this breaks. If a
           // newer yt-dlp exists, get it and try once more before giving up.
           if (_cancel || !UpdateYtDlp()) throw;
           Wipe(work);
           Directory.CreateDirectory(work);
-          Convert(id, work);
+          Convert(id, format, ext, work);
         }
 
-        string[] made = Directory.GetFiles(work, "*.mp3");
-        if (made.Length == 0) throw new JobError("YouTube didn't return any audio for that video.");
-        string dest = FreeName(DownloadsDir(), Path.GetFileNameWithoutExtension(made[0]));
+        string[] made = Directory.GetFiles(work, "*" + ext);
+        if (made.Length == 0) throw new JobError("YouTube didn't return anything for that video.");
+        string dest = FreeName(DownloadsDir(), Path.GetFileNameWithoutExtension(made[0]), ext);
         File.Move(made[0], dest);
         lock (_lock) _file = dest;
         Set("done", "Saved to your Downloads folder.", 100);
@@ -181,7 +206,7 @@ namespace NowPlaying {
       }
     }
 
-    static void Convert(string id, string work) {
+    static void Convert(string id, string format, string ext, string work) {
       Set("downloading", "Finding the video...", -1);
       string live = "", stderr;
       double seconds = 0;
@@ -191,15 +216,15 @@ namespace NowPlaying {
         + " --cache-dir \"" + Path.Combine(Dir(), "cache") + "\""
         + " --match-filters \"!is_live & live_status!=?is_upcoming & duration<=?" + (MaxHours * 3600) + "\""
         + " --limit-rate " + RateLimit
-        + " -f bestaudio/best -x --audio-format mp3 --audio-quality 192K --embed-metadata"
+        + " " + format
         // Machine-readable lines for the reader below; %()j is ASCII-only JSON.
         + " --print \"pre_process:@info %(live_status)s %(duration)s %(title)j\""
         + " --print \"post_process:@convert\""
-        + " --progress-template \"download:@pct %(progress._percent_str)s\""
+        + " --progress-template \"download:@pct %(info.vcodec)s %(progress._percent_str)s\""
         + " --windows-filenames -o \"" + Path.Combine(work, "%(title).150B.%(ext)s") + "\""
         + " -- https://www.youtube.com/watch?v=" + id;
 
-      int code = Exec(Tool("yt-dlp.exe"), args, delegate(string line) {
+      int code = Exec(Tool("yt-dlp.exe"), args, work, delegate(string line) {
         if (line.StartsWith("@info ", StringComparison.Ordinal)) {
           string[] f = line.Split(new[] { ' ' }, 4);
           if (f.Length < 4) return;
@@ -210,10 +235,14 @@ namespace NowPlaying {
           lock (_lock) _title = title;
         } else if (line.StartsWith("@pct ", StringComparison.Ordinal)) {
           double pct;
-          if (double.TryParse(line.Substring(5).Trim().TrimEnd('%'), NumberStyles.Float,
-                              CultureInfo.InvariantCulture, out pct))
-            Set("downloading", "Downloading...", (int)pct);
-        } else if (line == "@convert") Set("converting", "Turning it into an MP3...", -1);
+          string[] f = line.Split(new[] { ' ' }, 3);
+          if (f.Length == 3 && double.TryParse(f[2].Trim().TrimEnd('%'), NumberStyles.Float,
+                                               CultureInfo.InvariantCulture, out pct))
+            // A video arrives as two downloads, so say why the bar starts again.
+            Set("downloading", ext == ".mp3" ? "Downloading..."
+                             : f[1] == "none" ? "Downloading the sound..." : "Downloading the video...", (int)pct);
+        } else if (line == "@convert")
+          Set("converting", ext == ".mp3" ? "Turning it into an MP3..." : "Putting the video together...", -1);
       }, out stderr);
 
       if (_cancel) throw new Cancelled();
@@ -221,7 +250,7 @@ namespace NowPlaying {
         AppLog.Write("mp3: yt-dlp said: " + stderr);
         throw new JobError(Explain(stderr));
       }
-      if (Directory.GetFiles(work, "*.mp3").Length > 0) return;
+      if (Directory.GetFiles(work, "*" + ext).Length > 0) return;
       // Exit code 0 and no file means the match filter turned it down.
       if (live == "is_live" || live == "is_upcoming")
         throw new JobError("Live streams don't work until they're over.");
@@ -250,13 +279,17 @@ namespace NowPlaying {
     }
 
     // --------------------------------------------------------------- processes
-    static int Exec(string exe, string args, Action<string> onLine, out string stderr) {
+    static int Exec(string exe, string args, string temp, Action<string> onLine, out string stderr) {
       var psi = new ProcessStartInfo(exe, args);
       psi.UseShellExecute = false;
       psi.CreateNoWindow = true;
       psi.RedirectStandardOutput = true;
       psi.RedirectStandardError = true;
       psi.WorkingDirectory = Dir();
+      // yt-dlp.exe unpacks about 30 MB of itself into TEMP and only tidies up
+      // when it exits normally, which a cancelled one does not. Unpacking into
+      // the job's own folder means it goes when the job does.
+      psi.EnvironmentVariables["TEMP"] = psi.EnvironmentVariables["TMP"] = temp;
       var err = new StringBuilder();
       using (var p = new Process()) {
         p.StartInfo = psi;
@@ -429,12 +462,16 @@ namespace NowPlaying {
     }
 
     static void Wipe(string dir) {
-      try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+      // Windows can hold on to a killed program's files for a moment.
+      for (int i = 0; i < 10 && Directory.Exists(dir); i++) {
+        if (i > 0) Thread.Sleep(100);
+        try { Directory.Delete(dir, true); } catch { }
+      }
     }
 
-    internal static string FreeName(string dir, string name) {
-      string path = Path.Combine(dir, name + ".mp3");
-      for (int i = 2; File.Exists(path); i++) path = Path.Combine(dir, name + " (" + i + ").mp3");
+    internal static string FreeName(string dir, string name, string ext) {
+      string path = Path.Combine(dir, name + ext);
+      for (int i = 2; File.Exists(path); i++) path = Path.Combine(dir, name + " (" + i + ")" + ext);
       return path;
     }
 
