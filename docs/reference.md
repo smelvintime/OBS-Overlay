@@ -116,6 +116,42 @@ it reports the Windows media session and iTunes separately, plus which one was c
 
 The built-in Twitch bot uses `/np`.
 
+## YouTube download
+
+Open the **YouTube download** tab, or go to `/mp3`, paste one link or several and
+press the button. The files are saved to the Downloads folder. A guide is at the
+bottom of that page. The choices are remembered:
+
+- **Sound only (MP3)** at 192 kbps, or 320 or 128, or **Video (MP4)** at up to
+  1080p, 720p or 480p. If a video isn't available that big, you get the biggest
+  there is. Videos are saved as YouTube made them, so they need very little CPU.
+- **Cover picture** puts the video's picture on the file, and shows it on the page.
+
+A finished download can be played on the page. Nothing is loaded until **Play** is
+pressed.
+
+Up to 50 videos can wait on the list. They are done one after another, each with
+the choices it was added with, and more can be added while it works. Any one of
+them can be cancelled, or all of them. If one fails, the rest carry on. Closing or
+restarting the app clears the list.
+
+Good to know:
+
+- **It costs nothing when unused.** It has no background thread and no timer.
+  A conversion runs as separate programs that close when it finishes, below
+  normal priority, with the download capped at 2 MB/s.
+- **The first conversion downloads its tools**: yt-dlp, Deno and ffmpeg. That is
+  about 100 MB to download and 210 MB on disk. Each file is checked against a
+  SHA-256 and kept in `%APPDATA%\NowPlayingOverlay\mp3`. Delete that folder to
+  get the space back.
+- **yt-dlp keeps itself current.** Pressing the button checks for a new version
+  at most once a day, and again if a download fails.
+- Videos can be up to 3 hours long. Playlist links don't work. Live streams,
+  private videos and age-restricted videos don't work.
+- Automatic app updates wait for the list to finish.
+
+Only save videos you have the right to download.
+
 ## Building details
 
 `Build.bat` runs `build.ps1`, which compiles with the C# compiler included in the

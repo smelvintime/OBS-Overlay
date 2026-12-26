@@ -35,7 +35,7 @@ namespace NowPlaying {
       try {
         Set(typeof(LeagueStats), "_dayLoaded", true); // fixtures never touch the user's day file
         ParserChecks(); ScheduleChecks(); HistoryChecks(); TransportAndRosterChecks(); HeaderChecks(); EqualiserChecks();
-        ProChecks();
+        ProChecks(); Mp3Checks();
         Console.WriteLine(_checks + " checks passed (offline; no app startup or user settings writes).");
         return 0;
       } catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
@@ -479,8 +479,67 @@ namespace NowPlaying {
       }
     }
 
+    static void Mp3Checks() {
+      const string id = "jNQXAC9IVRw";
+      foreach (string good in new[] {
+          "https://www.youtube.com/watch?v=" + id, "look https://youtu.be/" + id + "?si=abc here",
+          "https://m.youtube.com/watch?list=PL1&v=" + id + "&t=3", "https://youtube.com/shorts/" + id,
+          "https://music.youtube.com/watch?v=" + id })
+        Equal(Mp3.VideoId(good), id, "mp3 link " + good);
+      foreach (string bad in new[] {
+          null, "", id, "https://evil.example/watch?v=" + id, "https://youtube.com@evil.example/watch?v=" + id,
+          "https://youtube.com/playlist?list=PL1", "https://youtu.be/--exec", "https://youtu.be/" + id + "%22" })
+        Equal(Mp3.VideoId(bad), null, "mp3 refuses " + bad);
+      string a = new string('a', 64), b = new string('b', 64);
+      Equal(Mp3.HashFor(b + "  yt-dlp\n" + a + "  yt-dlp.exe\n" + b + "  yt-dlp_x86.exe\n", "yt-dlp.exe"), a, "mp3 checksum list");
+      Equal(Mp3.FirstHash("\r\nAlgorithm : SHA256\r\nHash      : " + a + "\r\n"), a, "mp3 single checksum");
+      string err;
+      Equal(Mp3.Start("nope", "mp3", "192", true, out err), false, "mp3 bad link starts nothing");
+      Equal(Mp3.Start("https://youtu.be/" + id, "mp3", "192K --exec calc", true, out err), false, "mp3 made-up quality starts nothing");
+      Equal(Mp3.Busy, false, "mp3 idle after a bad link");
+      foreach (string q in new[] { "320", "192", "128" })
+        Equal(Mp3.FormatArgs("mp3", q, false).Contains("--audio-quality " + q + "K"), true, "mp3 quality " + q);
+      foreach (string q in new[] { "1080", "720", "480" })
+        Equal(Mp3.FormatArgs("mp4", q, false).Contains("res:" + q + ","), true, "video quality " + q);
+      Equal(Mp3.FormatArgs("mp3", "192", true).Contains("--embed-thumbnail"), true, "cover wanted");
+      Equal(Mp3.FormatArgs("mp3", "192", false).Contains("--embed-thumbnail"), false, "cover not wanted");
+      Equal(Mp3.FormatArgs("mp3", "1080", false), null, "mp3 refuses a video quality");
+      Equal(Mp3.FormatArgs("exe", "192", false), null, "unknown kind refused");
+      Equal(Mp3.FormatArgs(null, null, false), null, "missing options refused");
+
+      long from, to;
+      Equal(Program.MediaRange("bytes=0-", 5000000, out from, out to) && from == 0 && to == 1048575, true, "player gets a first piece");
+      Equal(Program.MediaRange("bytes=4999990-", 5000000, out from, out to) && from == 4999990 && to == 4999999, true, "player gets the end");
+      Equal(Program.MediaRange("bytes=-10", 5000000, out from, out to) && from == 4999990 && to == 4999999, true, "player gets the last bytes");
+      Equal(Program.MediaRange("bytes=5-9", 5000000, out from, out to) && from == 5 && to == 9, true, "player gets the middle");
+      Equal(Program.MediaRange("bytes=5000000-", 5000000, out from, out to), false, "past the end refused");
+      Equal(Program.MediaRange("bytes=0-", 0, out from, out to), false, "empty file refused");
+      Equal(Mp3.FileOf(12345), "", "unknown video has no file");
+
+      // The list itself. Add never starts the worker, so nothing downloads.
+      string link = "https://youtu.be/" + id;
+      Equal(Mp3.Add(link, "mp3", "192", true, out err), true, "first video added");
+      Equal(Mp3.Add(link, "mp3", "192", true, out err), false, "same video and choices only once");
+      Equal(Mp3.Add(link, "mp4", "720", false, out err), true, "same video, other choices");
+      Equal(Mp3.Add("https://youtu.be/aaaaaaaaaaa", "mp3", "320", false, out err), true, "third video added");
+      string list = Mp3.StatusJson();
+      var items = TwitchEvents.NavPublic(list) as Dictionary<string, object>;
+      Equal(((System.Collections.IList)items["items"]).Count, 3, "list is readable JSON with three videos");
+      Equal(list.Contains("\"kind\":\"mp4\",\"quality\":\"720\""), true, "each video keeps its own choices");
+      int first = int.Parse(System.Text.RegularExpressions.Regex.Match(list, "\"n\":(\\d+)").Groups[1].Value);
+      Mp3.Cancel(first + 1);
+      Equal(Mp3.StatusJson().Contains("\"kind\":\"mp4\""), false, "cancel removes the one asked for");
+      Equal(Mp3.StatusJson().Contains("aaaaaaaaaaa"), true, "cancel leaves the others");
+      for (int i = 0; i < 60; i++) Mp3.Add("https://youtu.be/bbbbbbbbb" + i.ToString("00"), "mp3", "192", true, out err);
+      Equal(err.StartsWith("The list is full"), true, "list has a limit");
+      Mp3.Cancel(0);
+      Equal(Mp3.StatusJson(), "{\"busy\":false,\"items\":[]}", "cancel all empties the list");
+      foreach (string r in new[] { "/mp3/start", "/mp3/cancel", "/mp3/show", "/mp3/clear", "/mp3/file" })
+        Equal(Call(typeof(Program), "SameOriginRequest", "GET " + r + " HTTP/1.1\r\nSec-Fetch-Site: cross-site\r\n\r\n"), false, "cross-site " + r + " blocked");
+    }
+
     static void HeaderChecks() {
-      foreach (string page in new[] { "/app", "/help/", "/control", "/layouts", "/customize/", "/alerts", "/stats" })
+      foreach (string page in new[] { "/app", "/help/", "/control", "/layouts", "/customize/", "/alerts", "/stats", "/mp3" })
         Equal(Call(typeof(Program), "IsEmbeddedPage", page), true, "embedded page " + page);
       Equal(Call(typeof(Program), "SameOriginRequest", "GET /features/set HTTP/1.1\r\nSec-Fetch-Site: cross-site\r\n\r\n"), false, "cross-site feature toggle blocked");
       // Read the actual response writer without starting the application server.

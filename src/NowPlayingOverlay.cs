@@ -366,6 +366,7 @@ namespace NowPlaying {
       menu.Items.Add("Compare layouts...", null, (s, e) => OpenUrl("/app#layouts"));
       menu.Items.Add("Chat bot...", null, (s, e) => OpenUrl("/app#bot"));
       menu.Items.Add("Preview overlay...", null, (s, e) => OpenUrl("/"));
+      menu.Items.Add("YouTube download...", null, (s, e) => OpenUrl("/mp3"));
       menu.Items.Add(new ToolStripSeparator());
 
       var twitch = new ToolStripMenuItem("Twitch alerts and stats");
@@ -457,6 +458,7 @@ namespace NowPlaying {
     static void Shutdown() {
       AppLog.Write("shutdown requested from tray menu");
       HideTray();
+      Mp3.Stop();
       try { Application.Exit(); } catch { }
       Environment.Exit(0);
     }
@@ -487,6 +489,7 @@ namespace NowPlaying {
           return;
         }
         HideTray();
+        Mp3.Stop();
         Environment.Exit(0);
       });
       t.IsBackground = true;
@@ -1737,6 +1740,26 @@ namespace NowPlaying {
             // are provable here without a game or a viewer list.
             SendPrivate(ns, 200, "application/json; charset=utf-8",
                         Encoding.UTF8.GetBytes(GhostWatch.TestMatch()));
+          } else if (route == "/mp3/status") {
+            SendPrivate(ns, 200, "application/json; charset=utf-8",
+                        Encoding.UTF8.GetBytes(Mp3.StatusJson()));
+          } else if (route == "/mp3/start" || route == "/mp3/cancel" || route == "/mp3/show"
+                     || route == "/mp3/clear" || route == "/mp3/file") {
+            // Downloads files, runs programs and opens a window, so only our
+            // own page may ask.
+            if (!SameOriginRequest(req)) { SendForbidden(ns); return; }
+            string merr = "";
+            bool mok = true;
+            int mn;                      // which video; 0 is all of them
+            int.TryParse(QueryParam(path, "n"), out mn);
+            if (route == "/mp3/file") { SendMediaFile(ns, req, Mp3.FileOf(mn)); return; }
+            if (route == "/mp3/start") mok = Mp3.Start(QueryParam(path, "url"), QueryParam(path, "kind"),
+                                                      QueryParam(path, "quality"), QueryParam(path, "cover") == "1", out merr);
+            else if (route == "/mp3/cancel") Mp3.Cancel(mn);
+            else if (route == "/mp3/clear") Mp3.ClearFinished();
+            else Mp3.ShowFile(mn);
+            SendPrivate(ns, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(
+              "{\"ok\":" + (mok ? "true" : "false") + ",\"error\":" + Q(merr) + "}"));
           } else if (route == "/media-list") {
             SendPrivate(ns, 200, "application/json; charset=utf-8",
                         Encoding.UTF8.GetBytes(MediaListJson()));
@@ -2045,6 +2068,48 @@ namespace NowPlaying {
         return Assembly.GetExecutingAssembly()
           .GetManifestResourceInfo(name + ".html") != null;
       } catch { return false; }
+    }
+
+    const int MediaPiece = 1024 * 1024;
+
+    // Which bytes a player asked for, as first and last. False when there are
+    // none to give. Pieces are kept small: a paused player stops reading, and a
+    // long answer would sit half sent until the write timed out. It just asks
+    // for the next piece when it wants it.
+    internal static bool MediaRange(string header, long size, out long first, out long last) {
+      first = 0; last = size - 1;
+      var m = System.Text.RegularExpressions.Regex.Match(header ?? "", @"^\s*bytes=(\d{0,18})-(\d{0,18})\s*$");
+      if (m.Success) {
+        string a = m.Groups[1].Value, b = m.Groups[2].Value;
+        if (a.Length > 0) {
+          first = long.Parse(a);
+          if (b.Length > 0) last = Math.Min(last, long.Parse(b));
+        } else if (b.Length > 0) first = Math.Max(0, size - long.Parse(b));   // the last so many
+      }
+      last = Math.Min(last, first + MediaPiece - 1);
+      return first <= last;
+    }
+
+    // Plays a finished download on its own page, read straight from disk.
+    static void SendMediaFile(NetworkStream ns, string req, string file) {
+      if (!File.Exists(file)) { Send(ns, 404, "text/plain", Encoding.UTF8.GetBytes("That file has been moved or deleted.")); return; }
+      // Shared for everything, so playing it never stops someone moving it.
+      using (var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+        long first, last;
+        bool ok = MediaRange(HeaderValue(req, "Range"), f.Length, out first, out last);
+        long left = ok ? last - first + 1 : 0;
+        byte[] head = Encoding.ASCII.GetBytes("HTTP/1.1 " + (ok ? "206 Partial Content" : "416 Range Not Satisfiable")
+          + "\r\nContent-Type: " + (file.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) ? "video/mp4" : "audio/mpeg")
+          + "\r\nContent-Range: bytes " + (ok ? first + "-" + last : "*") + "/" + f.Length
+          + "\r\nContent-Length: " + left
+          + "\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
+        ns.Write(head, 0, head.Length);
+        f.Position = ok ? first : 0;
+        var buf = new byte[65536];
+        int n;
+        while (left > 0 && (n = f.Read(buf, 0, (int)Math.Min(left, buf.Length))) > 0) { ns.Write(buf, 0, n); left -= n; }
+        ns.Flush();
+      }
     }
 
     static void SendResource(NetworkStream ns, string name) {
